@@ -41,10 +41,10 @@ const TOOLTIP_STYLES = `
   gap: 6px;
   padding: 6px 11px;
   background: #ffffff;
-  color: #0f172a;
-  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  border: 1px solid #dbe6f5;
   border-radius: 999px;
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.09), 0 2px 5px rgba(15, 23, 42, 0.04);
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1;
@@ -56,14 +56,14 @@ const TOOLTIP_STYLES = `
 .taplex-trigger-pill svg {
   width: 14px;
   height: 14px;
-  color: #2563eb;
+  color: #3b82f6;
   flex-shrink: 0;
 }
 
 .taplex-trigger-pill:hover {
-  background: #eff6ff;
+  background: #f0f7ff;
   border-color: #93c5fd;
-  color: #1d4ed8;
+  color: #2563eb;
 }
 
 .taplex-card {
@@ -74,16 +74,25 @@ const TOOLTIP_STYLES = `
   max-height: 440px;
   overflow-y: auto;
   background: #ffffff;
-  color: #0f172a;
-  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  border: 1px solid #e6edf5;
   border-radius: 14px;
-  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1), 0 3px 10px rgba(15, 23, 42, 0.04);
   padding: 15px 17px 13px;
   line-height: 1.55;
   font-size: 13.5px;
   animation: taplexFadeIn 140ms ease-out;
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: #d8e2ee transparent;
+}
+
+.taplex-card.dragging {
+  user-select: none;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.15), 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.taplex-card.dragging .taplex-header {
+  cursor: grabbing;
 }
 
 @keyframes taplexFadeIn {
@@ -107,6 +116,8 @@ const TOOLTIP_STYLES = `
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 11px;
+  cursor: grab;
+  user-select: none;
 }
 
 .taplex-word-group {
@@ -117,7 +128,7 @@ const TOOLTIP_STYLES = `
   margin: 0;
   font-size: 19px;
   font-weight: 700;
-  color: #0f172a;
+  color: #1e293b;
   letter-spacing: -0.015em;
   line-height: 1.25;
   word-break: break-word;
@@ -127,8 +138,8 @@ const TOOLTIP_STYLES = `
   display: inline-block;
   font-size: 11px;
   font-weight: 600;
-  color: #1d4ed8;
-  background: #eff6ff;
+  color: #3b82f6;
+  background: #f0f7ff;
   border: 1px solid #dbeafe;
   border-radius: 999px;
   padding: 2px 9px;
@@ -139,7 +150,7 @@ const TOOLTIP_STYLES = `
   padding: 8px 10px;
   background: #f8fafc;
   border-radius: 9px;
-  color: #334155;
+  color: #475569;
   font-size: 13px;
   line-height: 1.5;
   max-height: 92px;
@@ -163,7 +174,7 @@ const TOOLTIP_STYLES = `
 .taplex-icon-btn {
   border: 1px solid transparent;
   background: transparent;
-  color: #475569;
+  color: #64748b;
   border-radius: 8px;
   width: 28px;
   height: 28px;
@@ -182,26 +193,26 @@ const TOOLTIP_STYLES = `
 }
 
 .taplex-icon-btn:hover {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background: #f0f7ff;
+  border-color: #dbeafe;
+  color: #3b82f6;
 }
 
 .taplex-icon-btn.saved {
-  background: #fef9c3;
-  border-color: #fde047;
-  color: #a16207;
+  background: #fefce8;
+  border-color: #fef08a;
+  color: #ca8a04;
 }
 
 .taplex-icon-btn.copied {
-  background: #ecfdf5;
-  border-color: #a7f3d0;
-  color: #047857;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #16a34a;
 }
 
 .taplex-translation-box {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: #f8fbff;
+  border: 1px solid #e4eef9;
   border-radius: 10px;
   padding: 9px 12px;
   margin-bottom: 12px;
@@ -212,14 +223,14 @@ const TOOLTIP_STYLES = `
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #2563eb;
+  color: #60a5fa;
   margin-bottom: 3px;
 }
 
 .taplex-translation-text {
   font-size: 15.5px;
   font-weight: 600;
-  color: #0f172a;
+  color: #1e293b;
   font-family: "Noto Sans Khmer", "Khmer OS Siemreap", "Khmer OS Battambang", "Leelawadee UI", sans-serif;
   line-height: 1.65;
   word-break: break-word;
@@ -232,19 +243,19 @@ const TOOLTIP_STYLES = `
   gap: 5px;
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid #e8f0f9;
 }
 
 .taplex-alt-label {
   font-size: 11px;
-  color: #64748b;
+  color: #94a3b8;
   font-weight: 500;
 }
 
 .taplex-alt-chip {
-  border: 1px solid #dbeafe;
+  border: 1px solid #e0ecfc;
   background: #ffffff;
-  color: #334155;
+  color: #475569;
   border-radius: 999px;
   padding: 2px 8px;
   font-size: 12.5px;
@@ -254,9 +265,9 @@ const TOOLTIP_STYLES = `
 }
 
 .taplex-alt-chip:hover {
-  background: #eff6ff;
+  background: #f0f7ff;
   border-color: #93c5fd;
-  color: #1d4ed8;
+  color: #2563eb;
 }
 
 .taplex-context-section {
@@ -267,9 +278,9 @@ const TOOLTIP_STYLES = `
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6edf5;
   background: #ffffff;
-  color: #2563eb;
+  color: #3b82f6;
   border-radius: 8px;
   padding: 4px 9px;
   font-size: 12px;
@@ -279,8 +290,8 @@ const TOOLTIP_STYLES = `
 }
 
 .taplex-context-btn:hover {
-  background: #eff6ff;
-  border-color: #bfdbfe;
+  background: #f0f7ff;
+  border-color: #dbeafe;
 }
 
 .taplex-context-btn svg {
@@ -289,8 +300,8 @@ const TOOLTIP_STYLES = `
 }
 
 .taplex-context-box {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: #f8fbff;
+  border: 1px solid #e4eef9;
   border-radius: 10px;
   padding: 9px 11px;
   display: flex;
@@ -301,12 +312,12 @@ const TOOLTIP_STYLES = `
 .taplex-context-sentence {
   margin: 0;
   font-size: 12.5px;
-  color: #475569;
+  color: #64748b;
   line-height: 1.5;
 }
 
 .taplex-context-sentence strong {
-  color: #0f172a;
+  color: #1e293b;
   font-weight: 700;
 }
 
@@ -314,7 +325,7 @@ const TOOLTIP_STYLES = `
   margin: 0;
   font-size: 13.5px;
   font-weight: 600;
-  color: #0f172a;
+  color: #1e293b;
   font-family: "Noto Sans Khmer", "Khmer OS Siemreap", "Khmer OS Battambang", "Leelawadee UI", sans-serif;
   line-height: 1.6;
 }
@@ -323,7 +334,7 @@ const TOOLTIP_STYLES = `
   margin-top: 4px;
   border: none;
   background: transparent;
-  color: #2563eb;
+  color: #3b82f6;
   font-size: 11.5px;
   font-weight: 600;
   padding: 0;
@@ -337,7 +348,7 @@ const TOOLTIP_STYLES = `
 .taplex-def-translation {
   margin: 4px 0 0 0;
   font-size: 13px;
-  color: #1e40af;
+  color: #3b82f6;
   font-family: "Noto Sans Khmer", "Khmer OS Siemreap", "Khmer OS Battambang", "Leelawadee UI", sans-serif;
   line-height: 1.6;
 }
@@ -350,9 +361,9 @@ const TOOLTIP_STYLES = `
 }
 
 .taplex-pos-tab {
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6edf5;
   background: #f8fafc;
-  color: #475569;
+  color: #64748b;
   border-radius: 999px;
   padding: 3px 10px;
   font-size: 11.5px;
@@ -363,14 +374,14 @@ const TOOLTIP_STYLES = `
 }
 
 .taplex-pos-tab:hover {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background: #f0f7ff;
+  border-color: #dbeafe;
+  color: #3b82f6;
 }
 
 .taplex-pos-tab.active {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: #3b82f6;
+  border-color: #3b82f6;
   color: #ffffff;
 }
 
@@ -385,23 +396,23 @@ const TOOLTIP_STYLES = `
 
 .taplex-def-item {
   padding-left: 11px;
-  border-left: 2px solid #e2e8f0;
+  border-left: 2px solid #e6edf5;
 }
 
 .taplex-def-text {
-  color: #1e293b;
+  color: #334155;
   margin: 0;
 }
 
 .taplex-example {
   margin: 4px 0 0 0;
   font-size: 12.5px;
-  color: #475569;
+  color: #64748b;
   font-style: italic;
 }
 
 .taplex-muted {
-  color: #64748b;
+  color: #94a3b8;
   font-size: 12.5px;
   margin: 4px 0 0 0;
 }
@@ -418,8 +429,8 @@ const TOOLTIP_STYLES = `
 .taplex-spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid #cbd5e1;
-  border-top-color: #2563eb;
+  border: 2px solid #dbeafe;
+  border-top-color: #60a5fa;
   border-radius: 50%;
   flex-shrink: 0;
   animation: taplexSpin 700ms linear infinite;
@@ -432,9 +443,9 @@ const TOOLTIP_STYLES = `
 }
 
 .taplex-error {
-  color: #b91c1c;
+  color: #dc2626;
   background: #fef2f2;
-  border: 1px solid #fecaca;
+  border: 1px solid #fee2e2;
   border-radius: 10px;
   padding: 10px 12px;
   font-size: 13px;
@@ -473,6 +484,8 @@ export class TooltipView {
   private isPhraseMode = false;
   private dictionaryDone = false;
   private translationDone = false;
+  private hasBeenDragged = false;
+  private cleanupDragListeners: (() => void) | null = null;
 
   public constructor(callbacks: TooltipCallbacks) {
     this.callbacks = callbacks;
@@ -525,6 +538,8 @@ export class TooltipView {
     contextSentence?: string,
   ): void {
     this.removeTriggerPill();
+    this.stopDragging();
+    this.hasBeenDragged = false;
     const card = this.ensureCard(anchorRect);
     card.replaceChildren();
 
@@ -573,6 +588,8 @@ export class TooltipView {
     anchorRect: DOMRect,
   ): void {
     this.removeTriggerPill();
+    this.stopDragging();
+    this.hasBeenDragged = false;
     const card = this.ensureCard(anchorRect);
     card.replaceChildren();
 
@@ -728,6 +745,7 @@ export class TooltipView {
   }
 
   public hide(): void {
+    this.stopDragging();
     this.removeTriggerPill();
     if (this.card) {
       this.card.remove();
@@ -743,6 +761,7 @@ export class TooltipView {
     this.currentResult = null;
     this.currentAnchorRect = null;
     this.isPhraseMode = false;
+    this.hasBeenDragged = false;
   }
 
   private removeTriggerPill(): void {
@@ -860,6 +879,7 @@ export class TooltipView {
       this.createCloseButton(),
     );
     header.append(wordGroup, actions);
+    this.attachDragHandle(header);
     return header;
   }
 
@@ -884,6 +904,7 @@ export class TooltipView {
       this.createCloseButton(),
     );
     header.append(badge, actions);
+    this.attachDragHandle(header);
     return header;
   }
 
@@ -1203,10 +1224,88 @@ export class TooltipView {
     window.speechSynthesis.speak(utterance);
   }
 
+  private attachDragHandle(header: HTMLDivElement): void {
+    header.addEventListener('mousedown', (event: MouseEvent): void => {
+      if (event.button !== 0 || !this.card) {
+        return;
+      }
+      if (event.target instanceof Element && event.target.closest('button') !== null) {
+        return;
+      }
+
+      event.preventDefault();
+      this.stopDragging();
+
+      const card = this.card;
+      const startRect = card.getBoundingClientRect();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const originLeft = startRect.left;
+      const originTop = startRect.top;
+
+      card.classList.add('dragging');
+
+      const handleMouseMove = (moveEvent: MouseEvent): void => {
+        const dx = moveEvent.clientX - startX;
+        const dy = moveEvent.clientY - startY;
+        const cardRect = card.getBoundingClientRect();
+
+        const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - cardRect.width - VIEWPORT_MARGIN);
+        const maxTop = Math.max(VIEWPORT_MARGIN, window.innerHeight - cardRect.height - VIEWPORT_MARGIN);
+
+        const nextLeft = Math.max(VIEWPORT_MARGIN, Math.min(originLeft + dx, maxLeft));
+        const nextTop = Math.max(VIEWPORT_MARGIN, Math.min(originTop + dy, maxTop));
+
+        card.style.left = `${Math.round(nextLeft)}px`;
+        card.style.top = `${Math.round(nextTop)}px`;
+        this.hasBeenDragged = true;
+      };
+
+      const handleMouseUp = (): void => {
+        this.stopDragging();
+      };
+
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+      window.addEventListener('blur', handleMouseUp);
+
+      this.cleanupDragListeners = (): void => {
+        card.classList.remove('dragging');
+        window.removeEventListener('mousemove', handleMouseMove);
+        window.removeEventListener('mouseup', handleMouseUp);
+        window.removeEventListener('blur', handleMouseUp);
+      };
+    });
+  }
+
+  private stopDragging(): void {
+    if (this.cleanupDragListeners) {
+      this.cleanupDragListeners();
+      this.cleanupDragListeners = null;
+    }
+  }
+
   private reposition(): void {
-    if (this.card && this.currentAnchorRect) {
+    if (!this.card) {
+      return;
+    }
+    if (this.hasBeenDragged) {
+      this.clampCardToViewport(this.card);
+      return;
+    }
+    if (this.currentAnchorRect) {
       this.positionElement(this.card, this.currentAnchorRect, VERTICAL_GAP);
     }
+  }
+
+  private clampCardToViewport(card: HTMLDivElement): void {
+    const rect = card.getBoundingClientRect();
+    const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - rect.width - VIEWPORT_MARGIN);
+    const maxTop = Math.max(VIEWPORT_MARGIN, window.innerHeight - rect.height - VIEWPORT_MARGIN);
+    const left = Math.max(VIEWPORT_MARGIN, Math.min(rect.left, maxLeft));
+    const top = Math.max(VIEWPORT_MARGIN, Math.min(rect.top, maxTop));
+    card.style.left = `${Math.round(left)}px`;
+    card.style.top = `${Math.round(top)}px`;
   }
 
   private positionElement(element: HTMLElement, anchorRect: DOMRect, gap: number): void {

@@ -72,11 +72,11 @@ function renderTapLexIcon(size) {
 
       const alphaEdge = dist > radius - 0.6 ? Math.max(0, Math.min(1, radius + 0.6 - dist)) : 1;
 
-      // Indigo-to-teal gradient background
+      // Lighter sky-blue gradient background
       const t = (x + y) / (2 * size);
-      let r = Math.round(37 + t * 14);
-      let g = Math.round(99 + t * 65);
-      let b = Math.round(235 - t * 35);
+      let r = Math.round(59 + t * 20);
+      let g = Math.round(130 + t * 60);
+      let b = Math.round(246 + t * 4);
 
       // Stylized "T" glyph in white
       const nx = x / size;

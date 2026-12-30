@@ -6,8 +6,8 @@ body {
   margin: 0;
   width: 360px;
   min-height: 420px;
-  background: #f8fafc;
-  color: #0f172a;
+  background: #fafcff;
+  color: #1e293b;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Khmer",
     "Khmer OS Siemreap", "Leelawadee UI", sans-serif;
   font-size: 13.5px;
@@ -36,7 +36,7 @@ body {
 
 .brand-icon {
   border-radius: 7px;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22);
+  box-shadow: 0 2px 6px rgba(59, 130, 246, 0.2);
 }
 
 .brand-title {
@@ -44,7 +44,7 @@ body {
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.015em;
-  color: #0f172a;
+  color: #1e293b;
 }
 
 .brand-subtitle {
@@ -71,7 +71,7 @@ body {
   position: absolute;
   inset: 0;
   cursor: pointer;
-  background: #cbd5e1;
+  background: #dce5f0;
   border-radius: 999px;
   transition: background 150ms ease;
 }
@@ -85,12 +85,12 @@ body {
   top: 3px;
   background: #ffffff;
   border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
   transition: transform 150ms ease;
 }
 
 .switch input:checked + .slider {
-  background: #2563eb;
+  background: #3b82f6;
 }
 
 .switch input:checked + .slider::before {
@@ -100,7 +100,7 @@ body {
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: #e2e8f0;
+  background: #eef3f9;
   padding: 3px;
   border-radius: 10px;
   gap: 4px;
@@ -109,7 +109,7 @@ body {
 .tab {
   border: none;
   background: transparent;
-  color: #475569;
+  color: #64748b;
   font-size: 12.5px;
   font-weight: 600;
   padding: 7px 10px;
@@ -119,13 +119,13 @@ body {
 }
 
 .tab:hover {
-  color: #0f172a;
+  color: #1e293b;
 }
 
 .tab.active {
   background: #ffffff;
-  color: #0f172a;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  color: #1e293b;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
 .panel {
@@ -146,10 +146,10 @@ body {
 .search-input {
   flex: 1;
   padding: 8px 11px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #dbe5f1;
   border-radius: 9px;
   background: #ffffff;
-  color: #0f172a;
+  color: #1e293b;
   font-size: 13px;
   outline: none;
   transition: border-color 120ms ease, box-shadow 120ms ease;
@@ -160,13 +160,13 @@ body {
 }
 
 .search-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.16);
 }
 
 .search-btn {
   border: none;
-  background: #2563eb;
+  background: #3b82f6;
   color: #ffffff;
   font-weight: 600;
   font-size: 12.5px;
@@ -177,12 +177,12 @@ body {
 }
 
 .search-btn:hover {
-  background: #1d4ed8;
+  background: #2563eb;
 }
 
 .search-result {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6edf5;
   border-radius: 12px;
   padding: 12px 13px;
   display: flex;
@@ -201,7 +201,7 @@ body {
   font-size: 16px;
   font-weight: 700;
   margin: 0;
-  color: #0f172a;
+  color: #1e293b;
 }
 
 .result-phonetic {
@@ -210,13 +210,13 @@ body {
 }
 
 .result-translation {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: #f8fbff;
+  border: 1px solid #e4eef9;
   border-radius: 9px;
   padding: 7px 10px;
   font-size: 15px;
   font-weight: 600;
-  color: #0f172a;
+  color: #1e293b;
   font-family: "Noto Sans Khmer", "Khmer OS Siemreap", "Leelawadee UI", sans-serif;
 }
 
@@ -225,8 +225,8 @@ body {
   align-self: flex-start;
   font-size: 11px;
   font-weight: 600;
-  color: #1d4ed8;
-  background: #eff6ff;
+  color: #3b82f6;
+  background: #f0f7ff;
   border: 1px solid #dbeafe;
   border-radius: 999px;
   padding: 2px 9px;
@@ -234,24 +234,24 @@ body {
 
 .result-def {
   margin: 0;
-  color: #1e293b;
+  color: #334155;
 }
 
 .result-example {
   margin: 0;
   font-size: 12px;
-  color: #475569;
+  color: #64748b;
   font-style: italic;
 }
 
 .result-error {
-  color: #b91c1c;
+  color: #dc2626;
   font-size: 12.5px;
 }
 
 .settings-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6edf5;
   border-radius: 12px;
   padding: 12px 13px;
   display: flex;
@@ -268,29 +268,29 @@ body {
 .field label {
   font-size: 12px;
   font-weight: 600;
-  color: #334155;
+  color: #475569;
 }
 
 .field select {
   padding: 7px 10px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #dbe5f1;
   border-radius: 8px;
   background: #ffffff;
-  color: #0f172a;
+  color: #1e293b;
   font-size: 13px;
   outline: none;
 }
 
 .field select:focus {
-  border-color: #2563eb;
+  border-color: #60a5fa;
 }
 
 .tip {
   margin: 0;
   font-size: 12px;
   color: #64748b;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
+  background: #f4f8fc;
+  border: 1px solid #e6edf5;
   padding: 9px 11px;
   border-radius: 9px;
 }
@@ -305,7 +305,7 @@ body {
 
 .saved-item {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6edf5;
   border-radius: 10px;
   padding: 10px 12px;
   display: flex;
@@ -323,11 +323,11 @@ body {
 .saved-word {
   font-weight: 700;
   font-size: 14.5px;
-  color: #0f172a;
+  color: #1e293b;
 }
 
 .saved-translation {
-  color: #1d4ed8;
+  color: #3b82f6;
   font-weight: 600;
   font-size: 13.5px;
   font-family: "Noto Sans Khmer", "Khmer OS Siemreap", "Leelawadee UI", sans-serif;
@@ -335,7 +335,7 @@ body {
 
 .saved-meta {
   font-size: 12px;
-  color: #475569;
+  color: #64748b;
   margin: 0;
 }
 
@@ -348,7 +348,7 @@ body {
 
 .edit-btn,
 .remove-btn {
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6edf5;
   background: #f8fafc;
   color: #64748b;
   border-radius: 6px;
@@ -359,15 +359,15 @@ body {
 }
 
 .edit-btn:hover {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background: #f0f7ff;
+  border-color: #dbeafe;
+  color: #3b82f6;
 }
 
 .remove-btn:hover {
   background: #fef2f2;
-  border-color: #fecaca;
-  color: #b91c1c;
+  border-color: #fee2e2;
+  color: #dc2626;
 }
 
 .edit-form {
@@ -381,7 +381,7 @@ body {
   flex: 1;
   min-width: 0;
   padding: 4px 8px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #dbe5f1;
   border-radius: 6px;
   font-size: 13px;
   font-family: "Noto Sans Khmer", "Khmer OS Siemreap", "Leelawadee UI", sans-serif;
@@ -389,12 +389,12 @@ body {
 }
 
 .edit-input:focus {
-  border-color: #2563eb;
+  border-color: #60a5fa;
 }
 
 .save-edit-btn {
   border: none;
-  background: #2563eb;
+  background: #3b82f6;
   color: #ffffff;
   border-radius: 6px;
   padding: 4px 8px;
@@ -404,7 +404,7 @@ body {
 }
 
 .save-edit-btn:hover {
-  background: #1d4ed8;
+  background: #2563eb;
 }
 
 .empty-state {
@@ -412,7 +412,7 @@ body {
   color: #64748b;
   padding: 36px 14px;
   background: #ffffff;
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed #d5e0ee;
   border-radius: 12px;
   font-size: 12.5px;
 }
