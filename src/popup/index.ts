@@ -1,34 +1,17 @@
+import { domainToMatchPatterns, normalizeSiteHost } from '@/services/allowedSitesService';
+import { sendRuntimeMessage } from '@/services/messaging';
 import {
   DEFAULT_SETTINGS,
   SUPPORTED_LANGUAGES,
   getLanguageLabel,
-  normalizePhrase,
-  normalizeWord,
-  type DictionaryData,
   type ExtensionSettings,
   type LanguageOption,
-  type RuntimeMessage,
   type RuntimeResponse,
   type SavedWord,
   type TargetLanguageCode,
-  type TranslationData,
+  type ThemePreference,
   type TriggerMode,
 } from '@/types';
-
-function sendMessage<T>(message: RuntimeMessage): Promise<RuntimeResponse<T>> {
-  return new Promise<RuntimeResponse<T>>((resolve): void => {
-    chrome.runtime.sendMessage(message, (response: RuntimeResponse<T> | undefined): void => {
-      if (chrome.runtime.lastError || !response) {
-        resolve({
-          ok: false,
-          error: chrome.runtime.lastError?.message ?? 'Background service worker unavailable.',
-        });
-        return;
-      }
-      resolve(response);
-    });
-  });
-}
 
 function getRequiredElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -39,29 +22,31 @@ function getRequiredElement<T extends HTMLElement>(id: string): T {
 }
 
 const enabledToggle = getRequiredElement<HTMLInputElement>('enabled-toggle');
+const siteBannerEl = getRequiredElement<HTMLElement>('site-banner');
 const triggerSelect = getRequiredElement<HTMLSelectElement>('trigger-select');
 const languageSelect = getRequiredElement<HTMLSelectElement>('language-select');
-const tabLookup = getRequiredElement<HTMLButtonElement>('tab-lookup');
+const themeInputs = Array.from(
+  document.querySelectorAll<HTMLInputElement>('input[name="theme"]'),
+);
+const tabSettings = getRequiredElement<HTMLButtonElement>('tab-settings');
+const tabSites = getRequiredElement<HTMLButtonElement>('tab-sites');
 const tabSaved = getRequiredElement<HTMLButtonElement>('tab-saved');
+const sitesCountEl = getRequiredElement<HTMLSpanElement>('sites-count');
 const savedCountEl = getRequiredElement<HTMLSpanElement>('saved-count');
-const panelLookup = getRequiredElement<HTMLElement>('panel-lookup');
+const panelSettings = getRequiredElement<HTMLElement>('panel-settings');
+const panelSites = getRequiredElement<HTMLElement>('panel-sites');
 const panelSaved = getRequiredElement<HTMLElement>('panel-saved');
-const searchForm = getRequiredElement<HTMLFormElement>('search-form');
-const searchInput = getRequiredElement<HTMLInputElement>('search-input');
-const searchResult = getRequiredElement<HTMLElement>('search-result');
+const sitesListEl = getRequiredElement<HTMLDivElement>('sites-list');
 const savedListEl = getRequiredElement<HTMLDivElement>('saved-list');
 
-let currentSettings: ExtensionSettings = { ...DEFAULT_SETTINGS };
-let activeSearchId = 0;
+type PopupTab = 'settings' | 'sites' | 'saved';
 
-interface PopupSearchState {
-  text: string;
-  isPhrase: boolean;
-  dictionary: DictionaryData | null;
-  translation: TranslationData | null;
-  dictionaryDone: boolean;
-  translationDone: boolean;
-}
+let currentSettings: ExtensionSettings = { ...DEFAULT_SETTINGS };
+let allowedDomains: string[] = [];
+let activeTabDomain: string | null = null;
+let activeTabId: number | undefined;
+let confirmingCurrentSite = false;
+let siteBannerError: string | null = null;
 
 function populateLanguageOptions(): void {
   languageSelect.replaceChildren();
@@ -73,113 +58,212 @@ function populateLanguageOptions(): void {
   });
 }
 
-function setActiveTab(tab: 'lookup' | 'saved'): void {
-  const isLookup = tab === 'lookup';
-  tabLookup.classList.toggle('active', isLookup);
-  tabSaved.classList.toggle('active', !isLookup);
-  tabLookup.setAttribute('aria-selected', String(isLookup));
-  tabSaved.setAttribute('aria-selected', String(!isLookup));
-  panelLookup.classList.toggle('hidden', !isLookup);
-  panelSaved.classList.toggle('hidden', isLookup);
+function applyTheme(theme: ThemePreference): void {
+  document.documentElement.style.colorScheme = theme === 'system' ? 'light dark' : theme;
 }
 
-function renderProgressiveResult(state: PopupSearchState): void {
-  searchResult.replaceChildren();
-  searchResult.classList.remove('hidden');
+function setActiveTab(tab: PopupTab): void {
+  const tabs: Array<[PopupTab, HTMLButtonElement, HTMLElement]> = [
+    ['settings', tabSettings, panelSettings],
+    ['sites', tabSites, panelSites],
+    ['saved', tabSaved, panelSaved],
+  ];
 
-  const head = document.createElement('div');
-  head.className = 'result-head';
-
-  const wordEl = document.createElement('h2');
-  wordEl.className = 'result-word';
-  wordEl.textContent = state.isPhrase ? 'Phrase Translation' : (state.dictionary?.word ?? state.text);
-  head.append(wordEl);
-
-  if (!state.isPhrase && state.dictionary?.phonetic) {
-    const phoneticEl = document.createElement('span');
-    phoneticEl.className = 'result-phonetic';
-    phoneticEl.textContent = state.dictionary.phonetic;
-    head.append(phoneticEl);
-  }
-  searchResult.append(head);
-
-  if (state.isPhrase) {
-    const sourceEl = document.createElement('p');
-    sourceEl.className = 'result-def';
-    sourceEl.textContent = state.text;
-    searchResult.append(sourceEl);
-  }
-
-  if (state.translation) {
-    const transEl = document.createElement('div');
-    transEl.className = 'result-translation';
-    transEl.textContent = state.translation.text;
-    searchResult.append(transEl);
-
-    if (state.translation.alternatives && state.translation.alternatives.length > 0) {
-      const altEl = document.createElement('p');
-      altEl.className = 'result-phonetic';
-      altEl.textContent = `Also: ${state.translation.alternatives.join(' · ')}`;
-      searchResult.append(altEl);
-    }
-  } else if (!state.translationDone) {
-    const loadingTrans = document.createElement('p');
-    loadingTrans.className = 'result-phonetic';
-    loadingTrans.textContent = 'Translating…';
-    searchResult.append(loadingTrans);
-  } else if (state.isPhrase) {
-    const errEl = document.createElement('div');
-    errEl.className = 'result-error';
-    errEl.textContent = 'Could not translate this phrase right now.';
-    searchResult.append(errEl);
-    return;
-  }
-
-  if (state.isPhrase) {
-    return;
-  }
-
-  const firstMeaning = state.dictionary?.meanings[0];
-  if (firstMeaning) {
-    const posBadge = document.createElement('span');
-    posBadge.className = 'result-pos';
-    posBadge.textContent = firstMeaning.partOfSpeech;
-    searchResult.append(posBadge);
-
-    const firstDef = firstMeaning.definitions[0];
-    if (firstDef) {
-      const defEl = document.createElement('p');
-      defEl.className = 'result-def';
-      defEl.textContent = firstDef.definition;
-      searchResult.append(defEl);
-
-      if (firstDef.example) {
-        const exEl = document.createElement('p');
-        exEl.className = 'result-example';
-        exEl.textContent = `“${firstDef.example}”`;
-        searchResult.append(exEl);
-      }
-    }
-  } else if (!state.dictionaryDone) {
-    const loadingDef = document.createElement('p');
-    loadingDef.className = 'result-phonetic';
-    loadingDef.textContent = 'Loading definition…';
-    searchResult.append(loadingDef);
-  } else if (state.translationDone && !state.translation) {
-    const errEl = document.createElement('div');
-    errEl.className = 'result-error';
-    errEl.textContent = `No definition or translation found for "${state.text}".`;
-    searchResult.append(errEl);
+  for (const [key, button, panel] of tabs) {
+    const isActive = key === tab;
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-selected', String(isActive));
+    panel.classList.toggle('hidden', !isActive);
   }
 }
 
-function renderLookupError(message: string): void {
-  searchResult.replaceChildren();
-  searchResult.classList.remove('hidden');
-  const errEl = document.createElement('div');
-  errEl.className = 'result-error';
-  errEl.textContent = message;
-  searchResult.append(errEl);
+async function detectActiveTab(): Promise<void> {
+  try {
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const activeTab = tabs[0];
+    activeTabId = activeTab?.id;
+    activeTabDomain = activeTab?.url ? normalizeSiteHost(activeTab.url) : null;
+  } catch {
+    activeTabId = undefined;
+    activeTabDomain = null;
+  }
+}
+
+async function handleConfirmAllowSite(domain: string): Promise<void> {
+  siteBannerError = null;
+  const origins = domainToMatchPatterns(domain);
+
+  let granted = false;
+  let requestError: string | null = null;
+  try {
+    granted = await chrome.permissions.request({ origins });
+  } catch (error: unknown) {
+    granted = false;
+    requestError = error instanceof Error ? error.message : 'Could not request site permission.';
+  }
+
+  if (!granted) {
+    confirmingCurrentSite = false;
+    siteBannerError = requestError ?? 'Site permission was not granted.';
+    renderSiteBanner();
+    return;
+  }
+
+  const res = await sendRuntimeMessage<string[]>({
+    type: 'ADD_ALLOWED_SITE',
+    payload: { domain, tabId: activeTabId },
+  });
+
+  confirmingCurrentSite = false;
+  if (res.ok && Array.isArray(res.data)) {
+    allowedDomains = res.data;
+    renderAllowedSites();
+    renderSiteBanner();
+  } else {
+    siteBannerError = res.error ?? 'Could not add this site.';
+    renderSiteBanner();
+  }
+}
+
+async function handleRemoveSite(domain: string): Promise<void> {
+  siteBannerError = null;
+  const res = await sendRuntimeMessage<string[]>({
+    type: 'REMOVE_ALLOWED_SITE',
+    payload: { domain },
+  });
+  if (res.ok && Array.isArray(res.data)) {
+    allowedDomains = res.data;
+    confirmingCurrentSite = false;
+    renderAllowedSites();
+    renderSiteBanner();
+  }
+}
+
+function renderSiteBanner(): void {
+  siteBannerEl.replaceChildren();
+
+  if (!activeTabDomain) {
+    siteBannerEl.classList.add('hidden');
+    return;
+  }
+
+  const domain = activeTabDomain;
+  const isAllowed = allowedDomains.includes(domain);
+  siteBannerEl.classList.remove('hidden');
+
+  const row = document.createElement('div');
+  row.className = 'site-banner-row';
+
+  const info = document.createElement('div');
+  info.className = 'site-info';
+
+  const domainEl = document.createElement('span');
+  domainEl.className = 'site-domain';
+  domainEl.textContent = domain;
+
+  const statusEl = document.createElement('span');
+  statusEl.className = isAllowed ? 'site-status allowed' : 'site-status';
+  statusEl.textContent = isAllowed ? 'Allowed on this site' : 'Not on allowlist';
+
+  info.append(domainEl, statusEl);
+  row.append(info);
+
+  if (isAllowed) {
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'remove-btn';
+    removeBtn.textContent = 'Remove';
+    removeBtn.addEventListener('click', (): void => {
+      void handleRemoveSite(domain);
+    });
+    row.append(removeBtn);
+  } else if (!confirmingCurrentSite) {
+    const allowBtn = document.createElement('button');
+    allowBtn.type = 'button';
+    allowBtn.className = 'site-allow-btn';
+    allowBtn.textContent = 'Allow site';
+    allowBtn.addEventListener('click', (): void => {
+      siteBannerError = null;
+      confirmingCurrentSite = true;
+      renderSiteBanner();
+    });
+    row.append(allowBtn);
+  }
+
+  siteBannerEl.append(row);
+
+  if (!isAllowed && confirmingCurrentSite) {
+    const confirmRow = document.createElement('div');
+    confirmRow.className = 'site-confirm';
+
+    const prompt = document.createElement('span');
+    prompt.textContent = `Enable TapLex on ${domain}?`;
+
+    const actions = document.createElement('div');
+    actions.className = 'site-confirm-actions';
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'site-allow-btn';
+    confirmBtn.textContent = 'Confirm';
+    confirmBtn.addEventListener('click', (): void => {
+      void handleConfirmAllowSite(domain);
+    });
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'edit-btn';
+    cancelBtn.textContent = 'Cancel';
+    cancelBtn.addEventListener('click', (): void => {
+      confirmingCurrentSite = false;
+      renderSiteBanner();
+    });
+
+    actions.append(confirmBtn, cancelBtn);
+    confirmRow.append(prompt, actions);
+    siteBannerEl.append(confirmRow);
+  }
+
+  if (siteBannerError) {
+    const note = document.createElement('p');
+    note.className = 'site-note';
+    note.textContent = siteBannerError;
+    siteBannerEl.append(note);
+  }
+}
+
+function renderAllowedSites(): void {
+  sitesCountEl.textContent = String(allowedDomains.length);
+  sitesListEl.replaceChildren();
+
+  if (allowedDomains.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent =
+      'No allowed sites yet. Open a news website and click “Allow site” above to enable TapLex there.';
+    sitesListEl.append(empty);
+    return;
+  }
+
+  for (const domain of allowedDomains) {
+    const item = document.createElement('div');
+    item.className = 'site-item';
+
+    const domainEl = document.createElement('span');
+    domainEl.className = 'site-item-domain';
+    domainEl.textContent = domain;
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'remove-btn';
+    removeBtn.textContent = 'Remove';
+    removeBtn.addEventListener('click', (): void => {
+      void handleRemoveSite(domain);
+    });
+
+    item.append(domainEl, removeBtn);
+    sitesListEl.append(item);
+  }
 }
 
 function renderSavedWords(words: SavedWord[]): void {
@@ -190,7 +274,7 @@ function renderSavedWords(words: SavedWord[]): void {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.textContent =
-      'No saved words yet. Click the ★ button on any word popup while reading to save it here.';
+      'No saved words yet. Look up a word on any allowed site, then click the star to keep it here.';
     savedListEl.append(empty);
     return;
   }
@@ -204,7 +288,13 @@ function renderSavedWords(words: SavedWord[]): void {
 
     const wordEl = document.createElement('span');
     wordEl.className = 'saved-word';
-    wordEl.textContent = item.partOfSpeech ? `${item.word} (${item.partOfSpeech})` : item.word;
+    wordEl.textContent = item.word;
+    if (item.partOfSpeech) {
+      const posEl = document.createElement('span');
+      posEl.className = 'saved-pos';
+      posEl.textContent = item.partOfSpeech;
+      wordEl.append(' ', posEl);
+    }
 
     const actions = document.createElement('div');
     actions.className = 'saved-actions';
@@ -219,7 +309,7 @@ function renderSavedWords(words: SavedWord[]): void {
     removeBtn.className = 'remove-btn';
     removeBtn.textContent = 'Remove';
     removeBtn.addEventListener('click', (): void => {
-      void sendMessage<SavedWord[]>({
+      void sendRuntimeMessage<SavedWord[]>({
         type: 'REMOVE_SAVED_WORD',
         payload: { word: item.word },
       }).then((res: RuntimeResponse<SavedWord[]>): void => {
@@ -237,6 +327,7 @@ function renderSavedWords(words: SavedWord[]): void {
     if (item.translation) {
       const transEl = document.createElement('div');
       transEl.className = 'saved-translation';
+      transEl.lang = item.targetLanguage;
       transEl.textContent = item.translation;
       translationRow.append(transEl);
     }
@@ -259,7 +350,7 @@ function renderSavedWords(words: SavedWord[]): void {
 
       const cancelEditBtn = document.createElement('button');
       cancelEditBtn.type = 'button';
-      cancelEditBtn.className = 'remove-btn';
+      cancelEditBtn.className = 'edit-btn';
       cancelEditBtn.textContent = 'Cancel';
       cancelEditBtn.addEventListener('click', (): void => {
         renderSavedWords(words);
@@ -267,7 +358,7 @@ function renderSavedWords(words: SavedWord[]): void {
 
       form.addEventListener('submit', (event: SubmitEvent): void => {
         event.preventDefault();
-        void sendMessage<SavedWord[]>({
+        void sendRuntimeMessage<SavedWord[]>({
           type: 'UPDATE_SAVED_WORD_TRANSLATION',
           payload: {
             word: item.word,
@@ -297,7 +388,7 @@ function renderSavedWords(words: SavedWord[]): void {
 }
 
 async function persistSettings(patch: Partial<ExtensionSettings>): Promise<void> {
-  const response = await sendMessage<ExtensionSettings>({
+  const response = await sendRuntimeMessage<ExtensionSettings>({
     type: 'UPDATE_SETTINGS',
     payload: patch,
   });
@@ -306,76 +397,14 @@ async function persistSettings(patch: Partial<ExtensionSettings>): Promise<void>
   }
 }
 
-function handleSearchSubmit(event: SubmitEvent): void {
-  event.preventDefault();
-  const raw = searchInput.value;
-  const singleWord = !/\s/.test(raw.trim()) ? normalizeWord(raw) : null;
-  const phrase = singleWord ? null : normalizePhrase(raw);
-
-  if (!singleWord && !phrase) {
-    renderLookupError('Please enter a valid English word or phrase.');
-    return;
-  }
-
-  const targetLanguage = currentSettings.targetLanguage;
-  if (phrase && targetLanguage === 'none') {
-    renderLookupError('Pick a translation language below to translate phrases.');
-    return;
-  }
-
-  const searchId = ++activeSearchId;
-  const queryText = singleWord ?? phrase ?? '';
-  const isPhrase = phrase !== null;
-
-  const state: PopupSearchState = {
-    text: queryText,
-    isPhrase,
-    dictionary: null,
-    translation: null,
-    dictionaryDone: isPhrase,
-    translationDone: targetLanguage === 'none',
-  };
-
-  renderProgressiveResult(state);
-
-  if (!isPhrase) {
-    void sendMessage<DictionaryData | null>({
-      type: 'LOOKUP_DICTIONARY',
-      payload: { word: queryText },
-    }).then((response: RuntimeResponse<DictionaryData | null>): void => {
-      if (searchId !== activeSearchId) {
-        return;
-      }
-      state.dictionaryDone = true;
-      state.dictionary = response.ok ? (response.data ?? null) : null;
-      renderProgressiveResult(state);
-    });
-  }
-
-  if (targetLanguage !== 'none') {
-    void sendMessage<TranslationData | null>({
-      type: 'LOOKUP_TRANSLATION',
-      payload: {
-        text: queryText,
-        targetLanguage,
-      },
-    }).then((response: RuntimeResponse<TranslationData | null>): void => {
-      if (searchId !== activeSearchId) {
-        return;
-      }
-      state.translationDone = true;
-      state.translation = response.ok ? (response.data ?? null) : null;
-      renderProgressiveResult(state);
-    });
-  }
-}
-
 async function initialize(): Promise<void> {
   populateLanguageOptions();
 
-  const [settingsRes, savedRes] = await Promise.all([
-    sendMessage<ExtensionSettings>({ type: 'GET_SETTINGS' }),
-    sendMessage<SavedWord[]>({ type: 'GET_SAVED_WORDS' }),
+  const [settingsRes, savedRes, sitesRes] = await Promise.all([
+    sendRuntimeMessage<ExtensionSettings>({ type: 'GET_SETTINGS' }),
+    sendRuntimeMessage<SavedWord[]>({ type: 'GET_SAVED_WORDS' }),
+    sendRuntimeMessage<string[]>({ type: 'GET_ALLOWED_SITES' }),
+    detectActiveTab(),
   ]);
 
   if (settingsRes.ok && settingsRes.data) {
@@ -385,6 +414,14 @@ async function initialize(): Promise<void> {
   enabledToggle.checked = currentSettings.enabled;
   triggerSelect.value = currentSettings.triggerMode;
   languageSelect.value = currentSettings.targetLanguage;
+  applyTheme(currentSettings.theme);
+  themeInputs.forEach((input: HTMLInputElement): void => {
+    input.checked = input.value === currentSettings.theme;
+  });
+
+  allowedDomains = sitesRes.ok && Array.isArray(sitesRes.data) ? sitesRes.data : [];
+  renderAllowedSites();
+  renderSiteBanner();
 
   if (savedRes.ok && Array.isArray(savedRes.data)) {
     renderSavedWords(savedRes.data);
@@ -404,11 +441,17 @@ async function initialize(): Promise<void> {
     void persistSettings({ targetLanguage: languageSelect.value as TargetLanguageCode });
   });
 
-  tabLookup.addEventListener('click', (): void => setActiveTab('lookup'));
-  tabSaved.addEventListener('click', (): void => setActiveTab('saved'));
-  searchForm.addEventListener('submit', (event: SubmitEvent): void => {
-    handleSearchSubmit(event);
+  themeInputs.forEach((input: HTMLInputElement): void => {
+    input.addEventListener('change', (): void => {
+      const theme = input.value as ThemePreference;
+      applyTheme(theme);
+      void persistSettings({ theme });
+    });
   });
+
+  tabSettings.addEventListener('click', (): void => setActiveTab('settings'));
+  tabSites.addEventListener('click', (): void => setActiveTab('sites'));
+  tabSaved.addEventListener('click', (): void => setActiveTab('saved'));
 }
 
 void initialize();

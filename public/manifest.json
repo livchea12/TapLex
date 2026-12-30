@@ -3,23 +3,14 @@
   "name": "TapLex",
   "version": "1.0.0",
   "description": "Instant English word definitions, part of speech, examples, and Khmer translations while reading news.",
-  "permissions": ["storage"],
-  "host_permissions": [
-    "https://api.dictionaryapi.dev/*",
-    "https://translate.googleapis.com/*",
-    "https://api.mymemory.translated.net/*"
-  ],
+  "minimum_chrome_version": "123",
+  "permissions": ["storage", "scripting", "activeTab"],
+  "host_permissions": [],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
-  "content_scripts": [
-    {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["content.js"],
-      "run_at": "document_idle"
-    }
-  ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "TapLex — Word Lookup & Translation",

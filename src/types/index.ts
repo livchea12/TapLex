@@ -1,6 +1,8 @@
 export type TriggerMode = 'dblclick' | 'alt-click' | 'select';
 
-export type TargetLanguageCode = 'km' | 'th' | 'vi' | 'zh-CN' | 'ja' | 'fr' | 'es' | 'none';
+export type TargetLanguageCode = 'km' | 'vi' | 'zh-CN' | 'ja' | 'fr' | 'es' | 'none';
+
+export type ThemePreference = 'system' | 'light' | 'dark';
 
 export interface LanguageOption {
   code: TargetLanguageCode;
@@ -10,7 +12,6 @@ export interface LanguageOption {
 
 export const SUPPORTED_LANGUAGES: readonly LanguageOption[] = [
   { code: 'km', label: 'Khmer', nativeLabel: 'ខ្មែរ' },
-  { code: 'th', label: 'Thai', nativeLabel: 'ไทย' },
   { code: 'vi', label: 'Vietnamese', nativeLabel: 'Tiếng Việt' },
   { code: 'zh-CN', label: 'Chinese (Simplified)', nativeLabel: '中文' },
   { code: 'ja', label: 'Japanese', nativeLabel: '日本語' },
@@ -23,12 +24,14 @@ export interface ExtensionSettings {
   enabled: boolean;
   triggerMode: TriggerMode;
   targetLanguage: TargetLanguageCode;
+  theme: ThemePreference;
 }
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   enabled: true,
   triggerMode: 'dblclick',
   targetLanguage: 'km',
+  theme: 'system',
 };
 
 export interface WordDefinition {
@@ -76,6 +79,9 @@ export interface SavedWord {
   savedAt: number;
 }
 
+/** Lookup results that arrive after a word was saved. Only fills fields the entry is missing. */
+export type SavedWordDetails = Pick<SavedWord, 'word'> & Partial<Omit<SavedWord, 'word' | 'savedAt'>>;
+
 export type RuntimeMessage =
   | {
       type: 'LOOKUP_DICTIONARY';
@@ -105,6 +111,10 @@ export type RuntimeMessage =
       payload: SavedWord;
     }
   | {
+      type: 'COMPLETE_SAVED_WORD';
+      payload: SavedWordDetails;
+    }
+  | {
       type: 'REMOVE_SAVED_WORD';
       payload: { word: string };
     }
@@ -114,12 +124,37 @@ export type RuntimeMessage =
         word: string;
         translation: string;
       };
+    }
+  | {
+      type: 'GET_ALLOWED_SITES';
+    }
+  | {
+      type: 'ADD_ALLOWED_SITE';
+      payload: {
+        domain: string;
+        tabId?: number;
+      };
+    }
+  | {
+      type: 'REMOVE_ALLOWED_SITE';
+      payload: {
+        domain: string;
+      };
     };
+
+export type LookupErrorCode =
+  | 'timeout'
+  | 'rate-limited'
+  | 'network'
+  | 'unavailable'
+  /** The extension was updated or reloaded, so this page's content script is orphaned. */
+  | 'context-invalidated';
 
 export interface RuntimeResponse<T = unknown> {
   ok: boolean;
   data?: T;
   error?: string;
+  code?: LookupErrorCode;
 }
 
 export function getLanguageLabel(code: TargetLanguageCode): string {
@@ -130,17 +165,38 @@ export function getLanguageLabel(code: TargetLanguageCode): string {
   return match.code === 'none' ? match.label : `${match.label} (${match.nativeLabel})`;
 }
 
+const CURLY_APOSTROPHES = /[\u2018\u2019\u02BC]/g;
+
+/** Words where a trailing 's is a contraction ("it is"), not a possessive. */
+const CONTRACTION_BASES = new Set<string>([
+  'he', 'she', 'it', 'that', 'this', 'there', 'here', 'let',
+  'who', 'what', 'where', 'when', 'why', 'how',
+]);
+
+/** Replaces typographic apostrophes one-for-one, so string offsets are preserved. */
+export function straightenApostrophes(text: string): string {
+  return text.replace(CURLY_APOSTROPHES, "'");
+}
+
+function stripPossessive(word: string): string {
+  if (!word.endsWith("'s")) {
+    return word;
+  }
+  const base = word.slice(0, -2);
+  return CONTRACTION_BASES.has(base) ? word : base;
+}
+
 export function normalizeWord(raw: string): string | null {
-  const trimmed = raw
-    .trim()
-    .replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, '')
+  const cleaned = straightenApostrophes(raw.normalize('NFC'))
+    .replace(/^[^\p{Script=Latin}]+|[^\p{Script=Latin}]+$/gu, '')
     .toLowerCase();
+  const trimmed = stripPossessive(cleaned);
 
   if (trimmed.length < 2 || trimmed.length > 48) {
     return null;
   }
 
-  if (!/^[a-z]+(?:['-][a-z]+)*$/.test(trimmed)) {
+  if (!/^\p{Script=Latin}+(?:['-]\p{Script=Latin}+)*$/u.test(trimmed)) {
     return null;
   }
 

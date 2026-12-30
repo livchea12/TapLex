@@ -1,3 +1,5 @@
+import { API_CONFIG } from '@/config/env';
+import { fetchWithTimeout, httpError } from '@/services/http';
 import type { DictionaryData, WordDefinition, WordMeaning } from '@/types';
 
 export interface IDictionaryProvider {
@@ -27,31 +29,22 @@ interface RawDictionaryEntry {
   meanings?: RawMeaning[];
 }
 
-const DICTIONARY_API_BASE = 'https://api.dictionaryapi.dev/api/v2/entries/en';
-const REQUEST_TIMEOUT_MS = 3000;
 const MAX_DEFINITIONS_PER_POS = 3;
-
-async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
-  const controller = new AbortController();
-  const timerId = setTimeout((): void => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { signal: controller.signal });
-  } finally {
-    clearTimeout(timerId);
-  }
-}
 
 export class FreeDictionaryService implements IDictionaryProvider {
   public async lookup(word: string): Promise<DictionaryData | null> {
+    if (!API_CONFIG.dictionaryApiUrl) {
+      throw new Error('VITE_DICTIONARY_API_URL is not configured in .env.');
+    }
     const encoded = encodeURIComponent(word);
-    const response = await fetchWithTimeout(`${DICTIONARY_API_BASE}/${encoded}`, REQUEST_TIMEOUT_MS);
+    const response = await fetchWithTimeout(`${API_CONFIG.dictionaryApiUrl}/${encoded}`);
 
     if (response.status === 404) {
       return null;
     }
 
     if (!response.ok) {
-      throw new Error(`Dictionary request failed with status ${response.status}`);
+      throw httpError('Dictionary', response.status);
     }
 
     const rawEntries: unknown = await response.json();

@@ -4,67 +4,85 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TapLex</title>
+    <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <div class="app">
       <header class="header">
         <div class="brand">
-          <img class="brand-icon" src="icons/icon48.png" alt="TapLex icon" width="28" height="28" />
+          <img class="brand-icon" src="icons/icon48.png" alt="TapLex icon" width="26" height="26" />
           <div>
             <h1 class="brand-title">TapLex</h1>
-            <p class="brand-subtitle">Instant English lookup &amp; translation</p>
+            <p class="brand-subtitle">English lookup &amp; translation</p>
           </div>
         </div>
 
-        <label class="switch" title="Enable or disable TapLex on web pages">
-          <input id="enabled-toggle" type="checkbox" checked />
+        <label class="switch" title="Enable or disable TapLex on allowed sites">
+          <input id="enabled-toggle" type="checkbox" aria-label="Enable TapLex on allowed sites" checked />
           <span class="slider"></span>
         </label>
       </header>
 
+      <section id="site-banner" class="site-banner hidden" aria-live="polite"></section>
+
       <nav class="tabs" role="tablist">
-        <button id="tab-lookup" class="tab active" type="button" role="tab" aria-selected="true">
-          Lookup &amp; Settings
+        <button id="tab-settings" class="tab active" type="button" role="tab" aria-selected="true">
+          Settings
+        </button>
+        <button id="tab-sites" class="tab" type="button" role="tab" aria-selected="false">
+          Sites (<span id="sites-count">0</span>)
         </button>
         <button id="tab-saved" class="tab" type="button" role="tab" aria-selected="false">
-          Saved Words (<span id="saved-count">0</span>)
+          Saved (<span id="saved-count">0</span>)
         </button>
       </nav>
 
-      <main id="panel-lookup" class="panel">
-        <form id="search-form" class="search-form">
-          <input
-            id="search-input"
-            class="search-input"
-            type="text"
-            placeholder="Try a word or phrase…"
-            autocomplete="off"
-          />
-          <button class="search-btn" type="submit">Look up</button>
-        </form>
-
-        <section id="search-result" class="search-result hidden" aria-live="polite"></section>
-
+      <main id="panel-settings" class="panel">
         <section class="settings-card">
           <div class="field">
-            <label for="trigger-select">Page Trigger</label>
+            <label for="trigger-select">Single-Word Trigger</label>
             <select id="trigger-select">
-              <option value="dblclick">Double-click a word (Alt+Click also works)</option>
+              <option value="dblclick">Double-click a word</option>
               <option value="alt-click">Alt + Click a word</option>
-              <option value="select">Highlight / Select a word</option>
+              <option value="select">Highlight a single word</option>
             </select>
+            <p class="field-hint">Alt + Click always works on clickable links.</p>
           </div>
 
           <div class="field">
             <label for="language-select">Translation Language</label>
             <select id="language-select"></select>
           </div>
+
+          <fieldset class="field">
+            <legend>Theme</legend>
+            <div class="theme-options">
+              <label><input type="radio" name="theme" value="system" /><span>System</span></label>
+              <label><input type="radio" name="theme" value="light" /><span>Light</span></label>
+              <label><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
+            </div>
+          </fieldset>
         </section>
 
-        <p class="tip">
-          Tip: On news sites, hold <strong>Alt + Click</strong> to look up words inside clickable headlines without opening the link.
-        </p>
+        <section class="guide-box">
+          <div class="guide-row">
+            <span class="guide-label">Privacy</span>
+            <span>Only runs on sites you explicitly add to your allowlist.</span>
+          </div>
+          <div class="guide-row">
+            <span class="guide-label">Words</span>
+            <span>Use your single-word trigger above.</span>
+          </div>
+          <div class="guide-row">
+            <span class="guide-label">Phrases</span>
+            <span>Highlight the whole phrase, then click <strong>Translate</strong>.</span>
+          </div>
+        </section>
+      </main>
+
+      <main id="panel-sites" class="panel hidden">
+        <div id="sites-list" class="sites-list"></div>
       </main>
 
       <main id="panel-saved" class="panel hidden">

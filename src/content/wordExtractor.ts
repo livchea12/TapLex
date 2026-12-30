@@ -11,7 +11,8 @@ export interface ExtractedPhrase {
   rect: DOMRect;
 }
 
-const WORD_CHAR_PATTERN = /[a-zA-Z'-]/;
+const WORD_CHAR_PATTERN = /[\p{Script=Latin}\p{M}'\u2018\u2019\u02BC-]/u;
+const HIT_TOLERANCE_PX = 2;
 const BLOCK_TAGS = new Set<string>([
   'P',
   'LI',
@@ -107,45 +108,67 @@ export function extractWordAtPoint(clientX: number, clientY: number): ExtractedW
 
   const textNode = range.startContainer as Text;
   const text = textNode.textContent ?? '';
-  let offset = range.startOffset;
-
-  if (offset >= text.length && offset > 0) {
-    offset = text.length - 1;
-  }
-
-  if (offset < 0 || offset >= text.length || !WORD_CHAR_PATTERN.test(text[offset])) {
+  const bounds = findWordBounds(text, range.startOffset);
+  if (!bounds) {
     return null;
   }
 
-  let start = offset;
-  while (start > 0 && WORD_CHAR_PATTERN.test(text[start - 1])) {
-    start -= 1;
-  }
-
-  let end = offset;
-  while (end < text.length && WORD_CHAR_PATTERN.test(text[end])) {
-    end += 1;
-  }
-
-  const word = normalizeWord(text.slice(start, end));
+  const word = normalizeWord(text.slice(bounds.start, bounds.end));
   if (!word) {
     return null;
   }
 
   const wordRange = document.createRange();
-  wordRange.setStart(textNode, start);
-  wordRange.setEnd(textNode, end);
-  const rect = wordRange.getBoundingClientRect();
+  wordRange.setStart(textNode, bounds.start);
+  wordRange.setEnd(textNode, bounds.end);
 
-  if (rect.width === 0 && rect.height === 0) {
+  // The browser returns the nearest caret even for clicks on blank space, so confirm the hit.
+  const isHit = Array.from(wordRange.getClientRects()).some(
+    (box: DOMRect): boolean =>
+      clientX >= box.left - HIT_TOLERANCE_PX &&
+      clientX <= box.right + HIT_TOLERANCE_PX &&
+      clientY >= box.top - HIT_TOLERANCE_PX &&
+      clientY <= box.bottom + HIT_TOLERANCE_PX,
+  );
+  if (!isHit) {
     return null;
   }
+
+  const rect = wordRange.getBoundingClientRect();
 
   return {
     word,
     rect,
     contextSentence: extractContextSentence(wordRange, word),
   };
+}
+
+/**
+ * Finds the word touching a caret offset. A click on the right half of a word's last letter puts
+ * the caret after it, so the character before the caret counts too.
+ */
+export function findWordBounds(
+  text: string,
+  caretOffset: number,
+): { start: number; end: number } | null {
+  const isWordChar = (index: number): boolean =>
+    index >= 0 && index < text.length && WORD_CHAR_PATTERN.test(text[index]);
+
+  if (!isWordChar(caretOffset) && !isWordChar(caretOffset - 1)) {
+    return null;
+  }
+
+  let start = caretOffset;
+  while (isWordChar(start - 1)) {
+    start -= 1;
+  }
+
+  let end = caretOffset;
+  while (isWordChar(end)) {
+    end += 1;
+  }
+
+  return { start, end };
 }
 
 function findBlockAncestor(node: Node): HTMLElement | null {

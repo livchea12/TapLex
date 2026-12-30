@@ -1,467 +1,46 @@
+import tooltipStyles from '@/content/tooltip.css?raw';
+import tokenStyles from '@/styles/tokens.css?raw';
 import {
   getLanguageLabel,
+  straightenApostrophes,
   type DictionaryData,
+  type LookupErrorCode,
+  type RuntimeResponse,
   type TargetLanguageCode,
+  type ThemePreference,
   type TranslationData,
+  type WordDefinition,
   type WordLookupResult,
   type WordMeaning,
 } from '@/types';
 
 export interface TooltipCallbacks {
   onToggleSave: (result: WordLookupResult) => Promise<boolean>;
-  onTranslateText: (text: string) => Promise<TranslationData | null>;
+  onTranslateText: (text: string) => Promise<RuntimeResponse<TranslationData | null>>;
+  /** The reader picked one of the alternative translations. */
+  onChooseTranslation: (word: string, translation: string) => void;
 }
 
 const TOOLTIP_HOST_ID = 'taplex-tooltip-host';
 const VIEWPORT_MARGIN = 12;
 const VERTICAL_GAP = 10;
 
-type IconKind = 'audio' | 'star' | 'star-filled' | 'close' | 'copy' | 'check' | 'translate';
+type IconKind = 'audio' | 'star' | 'close' | 'copy' | 'check' | 'translate';
 
-const TOOLTIP_STYLES = `
-:host {
-  all: initial;
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 2147483647;
-  pointer-events: none;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Khmer", "Khmer OS Siemreap", "Leelawadee UI", sans-serif;
-}
+type LookupSource = 'dictionary' | 'translation service';
 
-* {
-  box-sizing: border-box;
-}
-
-.taplex-trigger-pill {
-  pointer-events: auto;
-  position: fixed;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  background: #ffffff;
-  color: #1e293b;
-  border: 1px solid #dbe6f5;
-  border-radius: 999px;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.09), 0 2px 5px rgba(15, 23, 42, 0.04);
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  animation: taplexFadeIn 120ms ease-out;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease;
-}
-
-.taplex-trigger-pill svg {
-  width: 14px;
-  height: 14px;
-  color: #3b82f6;
-  flex-shrink: 0;
-}
-
-.taplex-trigger-pill:hover {
-  background: #f0f7ff;
-  border-color: #93c5fd;
-  color: #2563eb;
-}
-
-.taplex-card {
-  pointer-events: auto;
-  position: fixed;
-  width: 350px;
-  max-width: calc(100vw - 24px);
-  max-height: 440px;
-  overflow-y: auto;
-  background: #ffffff;
-  color: #1e293b;
-  border: 1px solid #e6edf5;
-  border-radius: 14px;
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1), 0 3px 10px rgba(15, 23, 42, 0.04);
-  padding: 15px 17px 13px;
-  line-height: 1.55;
-  font-size: 13.5px;
-  animation: taplexFadeIn 140ms ease-out;
-  scrollbar-width: thin;
-  scrollbar-color: #d8e2ee transparent;
-}
-
-.taplex-card.dragging {
-  user-select: none;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.15), 0 4px 12px rgba(15, 23, 42, 0.06);
-}
-
-.taplex-card.dragging .taplex-header {
-  cursor: grabbing;
-}
-
-@keyframes taplexFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(3px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+function describeError(code: LookupErrorCode | undefined, source: LookupSource): string {
+  switch (code) {
+    case 'timeout':
+      return `The ${source} took too long to respond.`;
+    case 'rate-limited':
+      return `Too many requests to the ${source}. Wait a minute, then retry.`;
+    case 'network':
+      return `Can't reach the ${source}. Check your connection.`;
+    default:
+      return `The ${source} isn't working right now.`;
   }
 }
-
-.taplex-hidden {
-  display: none !important;
-}
-
-.taplex-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 11px;
-  cursor: grab;
-  user-select: none;
-}
-
-.taplex-word-group {
-  min-width: 0;
-}
-
-.taplex-word {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 700;
-  color: #1e293b;
-  letter-spacing: -0.015em;
-  line-height: 1.25;
-  word-break: break-word;
-}
-
-.taplex-phrase-badge {
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 600;
-  color: #3b82f6;
-  background: #f0f7ff;
-  border: 1px solid #dbeafe;
-  border-radius: 999px;
-  padding: 2px 9px;
-}
-
-.taplex-phrase-source {
-  margin: 0 0 11px 0;
-  padding: 8px 10px;
-  background: #f8fafc;
-  border-radius: 9px;
-  color: #475569;
-  font-size: 13px;
-  line-height: 1.5;
-  max-height: 92px;
-  overflow-y: auto;
-  word-break: break-word;
-}
-
-.taplex-phonetic {
-  font-size: 12.5px;
-  color: #64748b;
-  margin-top: 2px;
-}
-
-.taplex-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.taplex-icon-btn {
-  border: 1px solid transparent;
-  background: transparent;
-  color: #64748b;
-  border-radius: 8px;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.taplex-icon-btn svg {
-  width: 15px;
-  height: 15px;
-  display: block;
-}
-
-.taplex-icon-btn:hover {
-  background: #f0f7ff;
-  border-color: #dbeafe;
-  color: #3b82f6;
-}
-
-.taplex-icon-btn.saved {
-  background: #fefce8;
-  border-color: #fef08a;
-  color: #ca8a04;
-}
-
-.taplex-icon-btn.copied {
-  background: #f0fdf4;
-  border-color: #bbf7d0;
-  color: #16a34a;
-}
-
-.taplex-translation-box {
-  background: #f8fbff;
-  border: 1px solid #e4eef9;
-  border-radius: 10px;
-  padding: 9px 12px;
-  margin-bottom: 12px;
-}
-
-.taplex-translation-label {
-  font-size: 10.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #60a5fa;
-  margin-bottom: 3px;
-}
-
-.taplex-translation-text {
-  font-size: 15.5px;
-  font-weight: 600;
-  color: #1e293b;
-  font-family: "Noto Sans Khmer", "Khmer OS Siemreap", "Khmer OS Battambang", "Leelawadee UI", sans-serif;
-  line-height: 1.65;
-  word-break: break-word;
-}
-
-.taplex-alt-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid #e8f0f9;
-}
-
-.taplex-alt-label {
-  font-size: 11px;
-  color: #94a3b8;
-  font-weight: 500;
-}
-
-.taplex-alt-chip {
-  border: 1px solid #e0ecfc;
-  background: #ffffff;
-  color: #475569;
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 12.5px;
-  font-family: "Noto Sans Khmer", "Khmer OS Siemreap", "Khmer OS Battambang", "Leelawadee UI", sans-serif;
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.taplex-alt-chip:hover {
-  background: #f0f7ff;
-  border-color: #93c5fd;
-  color: #2563eb;
-}
-
-.taplex-context-section {
-  margin-bottom: 12px;
-}
-
-.taplex-context-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid #e6edf5;
-  background: #ffffff;
-  color: #3b82f6;
-  border-radius: 8px;
-  padding: 4px 9px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
-}
-
-.taplex-context-btn:hover {
-  background: #f0f7ff;
-  border-color: #dbeafe;
-}
-
-.taplex-context-btn svg {
-  width: 13px;
-  height: 13px;
-}
-
-.taplex-context-box {
-  background: #f8fbff;
-  border: 1px solid #e4eef9;
-  border-radius: 10px;
-  padding: 9px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.taplex-context-sentence {
-  margin: 0;
-  font-size: 12.5px;
-  color: #64748b;
-  line-height: 1.5;
-}
-
-.taplex-context-sentence strong {
-  color: #1e293b;
-  font-weight: 700;
-}
-
-.taplex-context-translation {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #1e293b;
-  font-family: "Noto Sans Khmer", "Khmer OS Siemreap", "Khmer OS Battambang", "Leelawadee UI", sans-serif;
-  line-height: 1.6;
-}
-
-.taplex-def-translate-btn {
-  margin-top: 4px;
-  border: none;
-  background: transparent;
-  color: #3b82f6;
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 0;
-  cursor: pointer;
-}
-
-.taplex-def-translate-btn:hover {
-  text-decoration: underline;
-}
-
-.taplex-def-translation {
-  margin: 4px 0 0 0;
-  font-size: 13px;
-  color: #3b82f6;
-  font-family: "Noto Sans Khmer", "Khmer OS Siemreap", "Khmer OS Battambang", "Leelawadee UI", sans-serif;
-  line-height: 1.6;
-}
-
-.taplex-pos-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 11px;
-}
-
-.taplex-pos-tab {
-  border: 1px solid #e6edf5;
-  background: #f8fafc;
-  color: #64748b;
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  text-transform: lowercase;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.taplex-pos-tab:hover {
-  background: #f0f7ff;
-  border-color: #dbeafe;
-  color: #3b82f6;
-}
-
-.taplex-pos-tab.active {
-  background: #3b82f6;
-  border-color: #3b82f6;
-  color: #ffffff;
-}
-
-.taplex-definitions {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.taplex-def-item {
-  padding-left: 11px;
-  border-left: 2px solid #e6edf5;
-}
-
-.taplex-def-text {
-  color: #334155;
-  margin: 0;
-}
-
-.taplex-example {
-  margin: 4px 0 0 0;
-  font-size: 12.5px;
-  color: #64748b;
-  font-style: italic;
-}
-
-.taplex-muted {
-  color: #94a3b8;
-  font-size: 12.5px;
-  margin: 4px 0 0 0;
-}
-
-.taplex-loading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #64748b;
-  font-size: 12.5px;
-  padding: 4px 0;
-}
-
-.taplex-spinner {
-  width: 14px;
-  height: 14px;
-  border: 2px solid #dbeafe;
-  border-top-color: #60a5fa;
-  border-radius: 50%;
-  flex-shrink: 0;
-  animation: taplexSpin 700ms linear infinite;
-}
-
-@keyframes taplexSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.taplex-error {
-  color: #dc2626;
-  background: #fef2f2;
-  border: 1px solid #fee2e2;
-  border-radius: 10px;
-  padding: 10px 12px;
-  font-size: 13px;
-}
-
-.taplex-footer {
-  margin-top: 13px;
-  padding-top: 8px;
-  border-top: 1px solid #f1f5f9;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 11px;
-  color: #94a3b8;
-}
-`;
 
 export class TooltipView {
   private readonly callbacks: TooltipCallbacks;
@@ -470,25 +49,26 @@ export class TooltipView {
   private triggerPill: HTMLButtonElement | null = null;
   private card: HTMLDivElement | null = null;
   private currentAnchorRect: DOMRect | null = null;
+  private theme: ThemePreference = 'system';
 
-  private wordEl: HTMLHeadingElement | null = null;
   private phoneticEl: HTMLDivElement | null = null;
   private copyBtn: HTMLButtonElement | null = null;
+  private bodyEl: HTMLDivElement | null = null;
   private translationSlot: HTMLDivElement | null = null;
-  private contextSlot: HTMLDivElement | null = null;
   private dictionarySlot: HTMLDivElement | null = null;
-  private errorSlot: HTMLDivElement | null = null;
 
   private currentResult: WordLookupResult | null = null;
   private currentTargetLanguage: TargetLanguageCode = 'km';
-  private isPhraseMode = false;
-  private dictionaryDone = false;
-  private translationDone = false;
   private hasBeenDragged = false;
   private cleanupDragListeners: (() => void) | null = null;
 
   public constructor(callbacks: TooltipCallbacks) {
     this.callbacks = callbacks;
+  }
+
+  public setTheme(theme: ThemePreference): void {
+    this.theme = theme;
+    this.applyTheme();
   }
 
   public isEventInside(event: Event): boolean {
@@ -537,47 +117,29 @@ export class TooltipView {
     anchorRect: DOMRect,
     contextSentence?: string,
   ): void {
-    this.removeTriggerPill();
-    this.stopDragging();
-    this.hasBeenDragged = false;
-    const card = this.ensureCard(anchorRect);
-    card.replaceChildren();
-
-    this.isPhraseMode = false;
-    this.currentTargetLanguage = targetLanguage;
-    this.currentResult = {
-      word,
-      meanings: [],
-      dictionaryFound: false,
-    };
-    this.dictionaryDone = false;
-    this.translationDone = targetLanguage === 'none';
+    const card = this.openCard(word, targetLanguage, anchorRect);
+    card.classList.remove('phrase');
 
     const header = this.buildWordHeader(word, isSaved);
+    const body = this.buildBody();
+    this.bodyEl = body;
 
-    const translationSlot = document.createElement('div');
-    if (targetLanguage === 'none') {
-      translationSlot.className = 'taplex-hidden';
-    } else {
-      const box = document.createElement('div');
-      box.className = 'taplex-translation-box';
-      box.append(this.createLoadingRow(`Translating to ${getLanguageLabel(targetLanguage)}…`));
-      translationSlot.append(box);
+    if (targetLanguage !== 'none') {
+      this.translationSlot = document.createElement('div');
+      body.append(this.translationSlot);
+      this.showTranslationLoading();
+
+      if (contextSentence) {
+        body.append(this.buildContextSection(word, contextSentence));
+      }
     }
-    this.translationSlot = translationSlot;
 
-    const contextSlot = this.buildContextSlot(word, contextSentence, targetLanguage);
-    this.contextSlot = contextSlot;
+    this.dictionarySlot = document.createElement('div');
+    this.dictionarySlot.className = 'taplex-dictionary';
+    body.append(this.dictionarySlot);
+    this.showDictionaryLoading();
 
-    const dictionarySlot = document.createElement('div');
-    dictionarySlot.append(this.createLoadingRow('Loading definition…'));
-    this.dictionarySlot = dictionarySlot;
-
-    const errorSlot = document.createElement('div');
-    errorSlot.className = 'taplex-hidden';
-    this.errorSlot = errorSlot;
-
-    card.append(header, translationSlot, contextSlot, dictionarySlot, errorSlot, this.buildFooter());
+    card.replaceChildren(header, body);
     this.positionElement(card, anchorRect, VERTICAL_GAP);
   }
 
@@ -587,160 +149,130 @@ export class TooltipView {
     isSaved: boolean,
     anchorRect: DOMRect,
   ): void {
-    this.removeTriggerPill();
-    this.stopDragging();
-    this.hasBeenDragged = false;
-    const card = this.ensureCard(anchorRect);
-    card.replaceChildren();
-
-    this.isPhraseMode = true;
-    this.currentTargetLanguage = targetLanguage;
-    this.wordEl = null;
-    this.phoneticEl = null;
-    this.contextSlot = null;
-    this.currentResult = {
-      word: phrase,
-      meanings: [],
-      dictionaryFound: false,
-    };
-    this.dictionaryDone = true;
-    this.translationDone = targetLanguage === 'none';
+    const card = this.openCard(phrase, targetLanguage, anchorRect);
+    card.classList.add('phrase');
 
     const header = this.buildPhraseHeader(isSaved);
+    const body = this.buildBody();
+    this.bodyEl = body;
 
     const sourceBlock = document.createElement('p');
     sourceBlock.className = 'taplex-phrase-source';
     sourceBlock.textContent = phrase;
 
-    const translationSlot = document.createElement('div');
+    this.translationSlot = document.createElement('div');
+    body.append(sourceBlock, this.translationSlot);
+
     if (targetLanguage === 'none') {
-      const note = document.createElement('p');
-      note.className = 'taplex-muted';
-      note.textContent = 'Translation is set to English only. Pick a language in TapLex settings.';
-      translationSlot.append(note);
+      this.translationSlot.append(
+        this.createNote('Translation is off. Pick a language in TapLex settings.'),
+      );
     } else {
-      const box = document.createElement('div');
-      box.className = 'taplex-translation-box';
-      box.append(this.createLoadingRow(`Translating to ${getLanguageLabel(targetLanguage)}…`));
-      translationSlot.append(box);
+      this.showTranslationLoading();
     }
-    this.translationSlot = translationSlot;
 
-    const dictionarySlot = document.createElement('div');
-    dictionarySlot.className = 'taplex-hidden';
-    this.dictionarySlot = dictionarySlot;
-
-    const errorSlot = document.createElement('div');
-    errorSlot.className = 'taplex-hidden';
-    this.errorSlot = errorSlot;
-
-    card.append(header, sourceBlock, translationSlot, dictionarySlot, errorSlot, this.buildFooter());
+    card.replaceChildren(header, body);
     this.positionElement(card, anchorRect, VERTICAL_GAP);
   }
 
   public updateTranslation(translation: TranslationData | null): void {
-    if (!this.card || !this.translationSlot || !this.currentResult) {
+    if (!this.translationSlot || !this.currentResult) {
       return;
     }
 
-    this.translationDone = true;
     this.currentResult.translation = translation ?? undefined;
-    this.translationSlot.replaceChildren();
 
-    if (translation) {
-      this.translationSlot.classList.remove('taplex-hidden');
-
-      const translationBox = document.createElement('div');
-      translationBox.className = 'taplex-translation-box';
-
-      const langLabel = document.createElement('div');
-      langLabel.className = 'taplex-translation-label';
-      langLabel.textContent = getLanguageLabel(translation.targetLanguage);
-
-      const translatedText = document.createElement('div');
-      translatedText.className = 'taplex-translation-text';
-      translatedText.textContent = translation.text;
-
-      translationBox.append(langLabel, translatedText);
-
-      if (translation.alternatives && translation.alternatives.length > 0) {
-        const altRow = document.createElement('div');
-        altRow.className = 'taplex-alt-row';
-
-        const altLabel = document.createElement('span');
-        altLabel.className = 'taplex-alt-label';
-        altLabel.textContent = 'Also:';
-        altRow.append(altLabel);
-
-        const allOptions = [translation.text, ...translation.alternatives];
-        for (const alt of translation.alternatives) {
-          const chip = document.createElement('button');
-          chip.type = 'button';
-          chip.className = 'taplex-alt-chip';
-          chip.title = 'Use this translation';
-          chip.textContent = alt;
-          chip.addEventListener('click', (): void => {
-            const nextAlts = allOptions.filter((option: string): boolean => option !== alt);
-            this.updateTranslation({
-              ...translation,
-              text: alt,
-              alternatives: nextAlts.length > 0 ? nextAlts : undefined,
-            });
-          });
-          altRow.append(chip);
-        }
-
-        translationBox.append(altRow);
-      }
-
-      this.translationSlot.append(translationBox);
-
-      if (this.copyBtn) {
-        this.copyBtn.classList.remove('taplex-hidden');
-      }
-    } else {
-      this.translationSlot.classList.add('taplex-hidden');
+    if (!translation) {
+      this.translationSlot.replaceChildren(
+        this.createNote(`No ${getLanguageLabel(this.currentTargetLanguage)} translation found.`),
+      );
+      this.reposition();
+      return;
     }
 
-    this.syncFinalState();
+    const translatedText = document.createElement('div');
+    translatedText.className = 'taplex-translation-text';
+    translatedText.lang = translation.targetLanguage;
+    translatedText.textContent = translation.text;
+    this.translationSlot.replaceChildren(translatedText);
+
+    if (translation.alternatives && translation.alternatives.length > 0) {
+      this.translationSlot.append(this.buildAlternatives(translation, translation.alternatives));
+    }
+
+    this.copyBtn?.classList.remove('taplex-hidden');
+    this.reposition();
+  }
+
+  public failTranslation(code: LookupErrorCode | undefined, retry: () => void): void {
+    if (code === 'context-invalidated') {
+      this.showStaleNotice();
+      return;
+    }
+    this.translationSlot?.replaceChildren(
+      this.createErrorRow(describeError(code, 'translation service'), 'Retry', (): void => {
+        this.showTranslationLoading();
+        retry();
+      }),
+    );
     this.reposition();
   }
 
   public updateDictionary(dictionary: DictionaryData | null): void {
-    if (!this.card || !this.dictionarySlot || !this.currentResult || this.isPhraseMode) {
+    if (!this.dictionarySlot || !this.currentResult) {
       return;
     }
 
-    this.dictionaryDone = true;
-    this.dictionarySlot.replaceChildren();
-
-    if (dictionary && dictionary.meanings.length > 0) {
-      this.currentResult.word = dictionary.word;
-      this.currentResult.phonetic = dictionary.phonetic;
-      this.currentResult.audioUrl = dictionary.audioUrl;
-      this.currentResult.meanings = dictionary.meanings;
-      this.currentResult.dictionaryFound = true;
-
-      if (this.wordEl) {
-        this.wordEl.textContent = dictionary.word;
-      }
-      if (this.phoneticEl) {
-        if (dictionary.phonetic) {
-          this.phoneticEl.textContent = dictionary.phonetic;
-          this.phoneticEl.classList.remove('taplex-hidden');
-        } else {
-          this.phoneticEl.classList.add('taplex-hidden');
-        }
-      }
-
-      this.dictionarySlot.classList.remove('taplex-hidden');
-      this.dictionarySlot.append(this.buildMeaningsSection(dictionary.meanings));
-    } else {
-      this.currentResult.dictionaryFound = false;
-      this.dictionarySlot.classList.add('taplex-hidden');
+    if (!dictionary || dictionary.meanings.length === 0) {
+      this.dictionarySlot.replaceChildren(
+        this.createNote(`No dictionary entry for “${this.currentResult.word}”.`),
+      );
+      this.reposition();
+      return;
     }
 
-    this.syncFinalState();
+    this.currentResult.phonetic = dictionary.phonetic;
+    this.currentResult.audioUrl = dictionary.audioUrl;
+    this.currentResult.meanings = dictionary.meanings;
+    this.currentResult.dictionaryFound = true;
+
+    if (this.phoneticEl && dictionary.phonetic) {
+      this.phoneticEl.textContent = dictionary.phonetic;
+      this.phoneticEl.classList.remove('taplex-hidden');
+    }
+
+    this.dictionarySlot.replaceChildren(this.buildMeaningsSection(dictionary.meanings));
+    this.reposition();
+  }
+
+  public failDictionary(code: LookupErrorCode | undefined, retry: () => void): void {
+    if (code === 'context-invalidated') {
+      this.showStaleNotice();
+      return;
+    }
+    this.dictionarySlot?.replaceChildren(
+      this.createErrorRow(describeError(code, 'dictionary'), 'Retry', (): void => {
+        this.showDictionaryLoading();
+        retry();
+      }),
+    );
+    this.reposition();
+  }
+
+  /** Shown when the extension was updated while this page was open, so nothing can load anymore. */
+  public showStaleNotice(): void {
+    if (!this.bodyEl) {
+      return;
+    }
+    this.translationSlot = null;
+    this.dictionarySlot = null;
+    this.bodyEl.replaceChildren(
+      this.createErrorRow(
+        'TapLex was updated. Refresh this page to keep using it.',
+        'Refresh',
+        (): void => window.location.reload(),
+      ),
+    );
     this.reposition();
   }
 
@@ -751,16 +283,17 @@ export class TooltipView {
       this.card.remove();
       this.card = null;
     }
-    this.wordEl = null;
-    this.phoneticEl = null;
-    this.copyBtn = null;
-    this.translationSlot = null;
-    this.contextSlot = null;
-    this.dictionarySlot = null;
-    this.errorSlot = null;
+    this.resetCardState();
     this.currentResult = null;
     this.currentAnchorRect = null;
-    this.isPhraseMode = false;
+  }
+
+  private resetCardState(): void {
+    this.phoneticEl = null;
+    this.copyBtn = null;
+    this.bodyEl = null;
+    this.translationSlot = null;
+    this.dictionarySlot = null;
     this.hasBeenDragged = false;
   }
 
@@ -771,35 +304,139 @@ export class TooltipView {
     }
   }
 
-  private syncFinalState(): void {
-    if (!this.currentResult || !this.dictionarySlot || !this.errorSlot) {
+  private applyTheme(): void {
+    // Inline and !important, so page styles aimed at every element can't override it.
+    this.host?.style.setProperty(
+      'color-scheme',
+      this.theme === 'system' ? 'light dark' : this.theme,
+      'important',
+    );
+  }
+
+  private openCard(
+    text: string,
+    targetLanguage: TargetLanguageCode,
+    anchorRect: DOMRect,
+  ): HTMLDivElement {
+    this.removeTriggerPill();
+    this.stopDragging();
+    this.resetCardState();
+    this.currentTargetLanguage = targetLanguage;
+    this.currentResult = { word: text, meanings: [], dictionaryFound: false };
+    return this.ensureCard(anchorRect);
+  }
+
+  private buildBody(): HTMLDivElement {
+    const body = document.createElement('div');
+    body.className = 'taplex-body';
+    return body;
+  }
+
+  private showTranslationLoading(): void {
+    const label = getLanguageLabel(this.currentTargetLanguage);
+    this.translationSlot?.replaceChildren(this.createLoadingRow(`Translating to ${label}…`));
+    this.reposition();
+  }
+
+  private showDictionaryLoading(): void {
+    this.dictionarySlot?.replaceChildren(this.createLoadingRow('Loading definition…'));
+    this.reposition();
+  }
+
+  private buildAlternatives(translation: TranslationData, alternatives: string[]): HTMLDivElement {
+    const row = document.createElement('div');
+    row.className = 'taplex-alt-row';
+
+    const label = document.createElement('span');
+    label.className = 'taplex-alt-label';
+    label.textContent = 'Or';
+    row.append(label);
+
+    const allOptions = [translation.text, ...alternatives];
+    for (const alternative of alternatives) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'taplex-alt-chip';
+      chip.lang = translation.targetLanguage;
+      chip.title = 'Use this translation';
+      chip.textContent = alternative;
+      chip.addEventListener('click', (): void => {
+        this.updateTranslation({
+          ...translation,
+          text: alternative,
+          alternatives: allOptions.filter((option: string): boolean => option !== alternative),
+        });
+        if (this.currentResult) {
+          this.callbacks.onChooseTranslation(this.currentResult.word, alternative);
+        }
+      });
+      row.append(chip);
+    }
+    return row;
+  }
+
+  private createNote(text: string): HTMLParagraphElement {
+    const note = document.createElement('p');
+    note.className = 'taplex-muted';
+    note.textContent = text;
+    return note;
+  }
+
+  private createErrorRow(
+    message: string,
+    actionLabel: string,
+    onAction: () => void,
+  ): HTMLDivElement {
+    const row = document.createElement('div');
+    row.className = 'taplex-error';
+    row.setAttribute('role', 'alert');
+
+    const text = document.createElement('span');
+    text.textContent = message;
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'taplex-retry-btn';
+    button.textContent = actionLabel;
+    button.addEventListener('click', onAction);
+
+    row.append(text, button);
+    return row;
+  }
+
+  /** Translates text into `container`, with its own loading, error and retry states. */
+  private async translateInto(container: HTMLElement, text: string): Promise<void> {
+    container.replaceChildren(this.createLoadingRow('Translating…'));
+    this.reposition();
+
+    const response = await this.callbacks.onTranslateText(text);
+    if (!container.isConnected) {
       return;
     }
 
-    const hasDictionary = this.currentResult.dictionaryFound;
-    const hasTranslation = Boolean(this.currentResult.translation);
-
-    if (!this.isPhraseMode && this.dictionaryDone && !hasDictionary && hasTranslation) {
-      this.dictionarySlot.replaceChildren();
-      this.dictionarySlot.classList.remove('taplex-hidden');
-      const note = document.createElement('p');
-      note.className = 'taplex-muted';
-      note.textContent = 'No English dictionary entry found for this form.';
-      this.dictionarySlot.append(note);
+    if (response.code === 'context-invalidated') {
+      this.showStaleNotice();
+      return;
     }
 
-    if (this.dictionaryDone && this.translationDone && !hasDictionary && !hasTranslation) {
-      this.errorSlot.replaceChildren();
-      this.errorSlot.classList.remove('taplex-hidden');
-      const errorBox = document.createElement('div');
-      errorBox.className = 'taplex-error';
-      errorBox.textContent = this.isPhraseMode
-        ? 'Could not translate this phrase right now. Please try again.'
-        : `No definition or translation found for "${this.currentResult.word}".`;
-      this.errorSlot.append(errorBox);
+    if (!response.ok) {
+      container.replaceChildren(
+        this.createErrorRow(
+          describeError(response.code, 'translation service'),
+          'Retry',
+          (): void => void this.translateInto(container, text),
+        ),
+      );
+    } else if (response.data) {
+      const translated = document.createElement('p');
+      translated.className = 'taplex-inline-translation';
+      translated.lang = response.data.targetLanguage;
+      translated.textContent = response.data.text;
+      container.replaceChildren(translated);
     } else {
-      this.errorSlot.classList.add('taplex-hidden');
+      container.replaceChildren(this.createNote('No translation found.'));
     }
+    this.reposition();
   }
 
   private createLoadingRow(text: string): HTMLDivElement {
@@ -827,10 +464,11 @@ export class TooltipView {
       this.shadowRoot = this.host.attachShadow({ mode: 'open' });
 
       const styleEl = document.createElement('style');
-      styleEl.textContent = TOOLTIP_STYLES;
+      styleEl.textContent = `${tokenStyles}\n${tooltipStyles}`;
       this.shadowRoot.append(styleEl);
 
       document.documentElement.append(this.host);
+      this.applyTheme();
     }
 
     return this.shadowRoot;
@@ -861,7 +499,6 @@ export class TooltipView {
     const wordEl = document.createElement('h3');
     wordEl.className = 'taplex-word';
     wordEl.textContent = word;
-    this.wordEl = wordEl;
 
     const phoneticEl = document.createElement('div');
     phoneticEl.className = 'taplex-phonetic taplex-hidden';
@@ -872,10 +509,9 @@ export class TooltipView {
     const actions = document.createElement('div');
     actions.className = 'taplex-actions';
 
-    this.copyBtn = null;
     actions.append(
       this.createAudioButton(),
-      this.createSaveButton(initiallySaved),
+      this.createSaveButton(header, initiallySaved),
       this.createCloseButton(),
     );
     header.append(wordGroup, actions);
@@ -887,9 +523,9 @@ export class TooltipView {
     const header = document.createElement('div');
     header.className = 'taplex-header';
 
-    const badge = document.createElement('span');
-    badge.className = 'taplex-phrase-badge';
-    badge.textContent = 'Phrase Translation';
+    const title = document.createElement('h3');
+    title.className = 'taplex-word';
+    title.textContent = 'Phrase';
 
     const actions = document.createElement('div');
     actions.className = 'taplex-actions';
@@ -900,26 +536,12 @@ export class TooltipView {
     actions.append(
       this.createAudioButton(),
       copyBtn,
-      this.createSaveButton(initiallySaved),
+      this.createSaveButton(header, initiallySaved),
       this.createCloseButton(),
     );
-    header.append(badge, actions);
+    header.append(title, actions);
     this.attachDragHandle(header);
     return header;
-  }
-
-  private buildFooter(): HTMLDivElement {
-    const footer = document.createElement('div');
-    footer.className = 'taplex-footer';
-
-    const brand = document.createElement('span');
-    brand.textContent = 'TapLex';
-
-    const hint = document.createElement('span');
-    hint.textContent = 'Press Esc to close';
-
-    footer.append(brand, hint);
-    return footer;
   }
 
   private createAudioButton(): HTMLButtonElement {
@@ -964,101 +586,66 @@ export class TooltipView {
     return copyBtn;
   }
 
-  private createSaveButton(initiallySaved: boolean): HTMLButtonElement {
+  private createSaveButton(header: HTMLElement, initiallySaved: boolean): HTMLButtonElement {
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
-    saveBtn.className = initiallySaved ? 'taplex-icon-btn saved' : 'taplex-icon-btn';
-    saveBtn.title = initiallySaved ? 'Remove from saved words' : 'Save';
-    saveBtn.setAttribute('aria-label', saveBtn.title);
-    saveBtn.append(this.createSvgIcon(initiallySaved ? 'star-filled' : 'star'));
+    saveBtn.className = 'taplex-icon-btn';
+    saveBtn.append(this.createSvgIcon('star'));
+
+    const showSaved = (saved: boolean): void => {
+      header.classList.toggle('saved', saved);
+      saveBtn.classList.toggle('saved', saved);
+      saveBtn.title = saved ? 'Remove from saved words' : 'Save';
+      saveBtn.setAttribute('aria-label', saveBtn.title);
+    };
+    showSaved(initiallySaved);
+
     saveBtn.addEventListener('click', (): void => {
-      if (!this.currentResult) {
-        return;
+      if (this.currentResult) {
+        void this.callbacks.onToggleSave(this.currentResult).then(showSaved);
       }
-      void this.callbacks.onToggleSave(this.currentResult).then((nowSaved: boolean): void => {
-        saveBtn.className = nowSaved ? 'taplex-icon-btn saved' : 'taplex-icon-btn';
-        saveBtn.replaceChildren(this.createSvgIcon(nowSaved ? 'star-filled' : 'star'));
-        saveBtn.title = nowSaved ? 'Remove from saved words' : 'Save';
-        saveBtn.setAttribute('aria-label', saveBtn.title);
-      });
     });
     return saveBtn;
   }
 
-  private buildContextSlot(
-    word: string,
-    contextSentence: string | undefined,
-    targetLanguage: TargetLanguageCode,
-  ): HTMLDivElement {
-    const slot = document.createElement('div');
-    if (!contextSentence || targetLanguage === 'none') {
-      slot.className = 'taplex-hidden';
-      return slot;
-    }
-
-    slot.className = 'taplex-context-section';
+  private buildContextSection(word: string, contextSentence: string): HTMLDivElement {
+    const section = document.createElement('div');
 
     const triggerBtn = document.createElement('button');
     triggerBtn.type = 'button';
-    triggerBtn.className = 'taplex-context-btn';
+    triggerBtn.className = 'taplex-text-btn';
     const btnText = document.createElement('span');
-    btnText.textContent = 'Translate sentence in context';
+    btnText.textContent = 'Translate the whole sentence';
     triggerBtn.append(this.createSvgIcon('translate'), btnText);
 
     triggerBtn.addEventListener('click', (): void => {
       const box = document.createElement('div');
       box.className = 'taplex-context-box';
-
-      const sourceP = this.buildHighlightedSentence(contextSentence, word);
-      const loadingRow = this.createLoadingRow('Translating sentence…');
-      box.append(sourceP, loadingRow);
-
-      slot.replaceChildren(box);
-      this.reposition();
-
-      void this.callbacks.onTranslateText(contextSentence).then((res: TranslationData | null): void => {
-        if (this.contextSlot !== slot) {
-          return;
-        }
-        loadingRow.remove();
-        const transP = document.createElement('p');
-        if (res?.text) {
-          transP.className = 'taplex-context-translation';
-          transP.textContent = res.text;
-        } else {
-          transP.className = 'taplex-muted';
-          transP.textContent = 'Could not translate sentence right now.';
-        }
-        box.append(transP);
-        this.reposition();
-      });
+      const output = document.createElement('div');
+      box.append(this.buildHighlightedSentence(contextSentence, word), output);
+      section.replaceChildren(box);
+      void this.translateInto(output, contextSentence);
     });
 
-    slot.append(triggerBtn);
-    return slot;
+    section.append(triggerBtn);
+    return section;
   }
 
   private buildHighlightedSentence(sentence: string, word: string): HTMLParagraphElement {
     const p = document.createElement('p');
     p.className = 'taplex-context-sentence';
 
-    const lowerSentence = sentence.toLowerCase();
-    const lowerWord = word.toLowerCase();
-    const matchIndex = lowerSentence.indexOf(lowerWord);
-
-    if (matchIndex === -1) {
-      p.textContent = `“${sentence}”`;
+    // Whole words only, so "art" isn't highlighted inside "party". `word` is letters, ' and -.
+    const pattern = new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, 'iu');
+    const start = straightenApostrophes(sentence).search(pattern);
+    if (start === -1) {
+      p.textContent = sentence;
       return p;
     }
 
-    const before = sentence.slice(0, matchIndex);
-    const matched = sentence.slice(matchIndex, matchIndex + word.length);
-    const after = sentence.slice(matchIndex + word.length);
-
-    const strong = document.createElement('strong');
-    strong.textContent = matched;
-
-    p.append(document.createTextNode(`“${before}`), strong, document.createTextNode(`${after}”`));
+    const mark = document.createElement('mark');
+    mark.textContent = sentence.slice(start, start + word.length);
+    p.append(sentence.slice(0, start), mark, sentence.slice(start + word.length));
     return p;
   }
 
@@ -1067,85 +654,90 @@ export class TooltipView {
     const tabsRow = document.createElement('div');
     tabsRow.className = 'taplex-pos-tabs';
 
-    const listEl = document.createElement('ul');
-    listEl.className = 'taplex-definitions';
+    const listEl = document.createElement('ol');
 
     const renderDefinitions = (meaning: WordMeaning): void => {
-      listEl.replaceChildren();
-      for (const item of meaning.definitions) {
-        const li = document.createElement('li');
-        li.className = 'taplex-def-item';
-
-        const defP = document.createElement('p');
-        defP.className = 'taplex-def-text';
-        defP.textContent = item.definition;
-        li.append(defP);
-
-        if (item.example) {
-          const exP = document.createElement('p');
-          exP.className = 'taplex-example';
-          exP.textContent = `“${item.example}”`;
-          li.append(exP);
-        }
-
-        if (this.currentTargetLanguage !== 'none') {
-          const translateDefBtn = document.createElement('button');
-          translateDefBtn.type = 'button';
-          translateDefBtn.className = 'taplex-def-translate-btn';
-          translateDefBtn.textContent = 'Translate meaning';
-          translateDefBtn.addEventListener('click', (): void => {
-            translateDefBtn.disabled = true;
-            translateDefBtn.textContent = 'Translating…';
-            void this.callbacks
-              .onTranslateText(item.definition)
-              .then((res: TranslationData | null): void => {
-                translateDefBtn.remove();
-                const defTransP = document.createElement('p');
-                if (res?.text) {
-                  defTransP.className = 'taplex-def-translation';
-                  defTransP.textContent = res.text;
-                } else {
-                  defTransP.className = 'taplex-muted';
-                  defTransP.textContent = 'Translation unavailable.';
-                }
-                li.append(defTransP);
-                this.reposition();
-              });
-          });
-          li.append(translateDefBtn);
-        }
-
-        listEl.append(li);
-      }
-
+      listEl.className =
+        meaning.definitions.length > 1 ? 'taplex-definitions numbered' : 'taplex-definitions';
+      listEl.replaceChildren(
+        ...meaning.definitions.map(
+          (item: WordDefinition): HTMLLIElement => this.buildDefinition(item),
+        ),
+      );
       this.reposition();
     };
 
-    const tabButtons: HTMLButtonElement[] = [];
-    meanings.forEach((meaning: WordMeaning, index: number): void => {
-      const tabBtn = document.createElement('button');
-      tabBtn.type = 'button';
-      tabBtn.className = index === 0 ? 'taplex-pos-tab active' : 'taplex-pos-tab';
-      tabBtn.textContent = meaning.partOfSpeech;
-      tabBtn.addEventListener('click', (): void => {
-        tabButtons.forEach((btn: HTMLButtonElement): void => btn.classList.remove('active'));
-        tabBtn.classList.add('active');
-        renderDefinitions(meaning);
+    if (meanings.length === 1) {
+      const label = document.createElement('span');
+      label.className = 'taplex-pos-tab';
+      label.textContent = meanings[0].partOfSpeech;
+      tabsRow.append(label);
+    } else {
+      const tabButtons = meanings.map((meaning: WordMeaning, index: number): HTMLButtonElement => {
+        const tabBtn = document.createElement('button');
+        tabBtn.type = 'button';
+        tabBtn.className = 'taplex-pos-tab';
+        tabBtn.textContent = meaning.partOfSpeech;
+        tabBtn.addEventListener('click', (): void => {
+          selectTab(index);
+          renderDefinitions(meaning);
+        });
+        return tabBtn;
       });
-      tabButtons.push(tabBtn);
-      tabsRow.append(tabBtn);
-    });
+      const selectTab = (selected: number): void => {
+        tabButtons.forEach((btn: HTMLButtonElement, index: number): void => {
+          btn.classList.toggle('active', index === selected);
+          btn.setAttribute('aria-pressed', String(index === selected));
+        });
+      };
+      selectTab(0);
+      tabsRow.append(...tabButtons);
+    }
 
     renderDefinitions(meanings[0]);
     wrapper.append(tabsRow, listEl);
     return wrapper;
   }
 
+  private buildDefinition(item: WordDefinition): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'taplex-def-item';
+
+    const definition = document.createElement('p');
+    definition.textContent = item.definition;
+    li.append(definition);
+
+    if (item.example) {
+      const example = document.createElement('p');
+      example.className = 'taplex-example';
+      example.textContent = `“${item.example}”`;
+      li.append(example);
+    }
+
+    if (this.currentTargetLanguage !== 'none') {
+      const output = document.createElement('div');
+      output.className = 'taplex-def-translation';
+
+      const translateBtn = document.createElement('button');
+      translateBtn.type = 'button';
+      translateBtn.className = 'taplex-text-btn';
+      translateBtn.textContent = 'Translate meaning';
+      translateBtn.addEventListener('click', (): void => {
+        void this.translateInto(output, item.definition);
+      });
+
+      output.append(translateBtn);
+      li.append(output);
+    }
+
+    return li;
+  }
+
   private createCloseButton(): HTMLButtonElement {
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'taplex-icon-btn';
-    closeBtn.title = 'Close';
+    closeBtn.title = 'Close (Esc)';
     closeBtn.setAttribute('aria-label', 'Close');
     closeBtn.append(this.createSvgIcon('close'));
     closeBtn.addEventListener('click', (): void => {
@@ -1165,12 +757,9 @@ export class TooltipView {
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
 
-    const addPath = (d: string, fill?: string): void => {
+    const addPath = (d: string): void => {
       const path = document.createElementNS(svgNS, 'path');
       path.setAttribute('d', d);
-      if (fill) {
-        path.setAttribute('fill', fill);
-      }
       svg.append(path);
     };
 
@@ -1178,11 +767,8 @@ export class TooltipView {
       addPath('M9.5 5.2L5.8 8.2H3.5v3.6h2.3l3.7 3V5.2z');
       addPath('M12.8 7.5a3.5 3.5 0 0 1 0 5');
       addPath('M15 5.5a6.2 6.2 0 0 1 0 9');
-    } else if (kind === 'star' || kind === 'star-filled') {
-      addPath(
-        'M10 3.2l2.1 4.3 4.7.7-3.4 3.3.8 4.7L10 13.9l-4.2 2.3.8-4.7-3.4-3.3 4.7-.7L10 3.2z',
-        kind === 'star-filled' ? 'currentColor' : undefined,
-      );
+    } else if (kind === 'star') {
+      addPath('M10 3.2l2.1 4.3 4.7.7-3.4 3.3.8 4.7L10 13.9l-4.2 2.3.8-4.7-3.4-3.3 4.7-.7L10 3.2z');
     } else if (kind === 'copy') {
       addPath('M7.5 7.5h7.5v8.5H7.5z');
       addPath('M5 12.5H4.5A1.5 1.5 0 0 1 3 11V4.5A1.5 1.5 0 0 1 4.5 3H11a1.5 1.5 0 0 1 1.5 1.5V5');

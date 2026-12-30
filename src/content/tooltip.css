@@ -1,0 +1,440 @@
+:host {
+  all: initial;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--tl-accent);
+  outline-offset: 1px;
+}
+
+p {
+  margin: 0;
+}
+
+.taplex-hidden {
+  display: none !important;
+}
+
+/* Phrase trigger */
+
+.taplex-trigger-pill {
+  pointer-events: auto;
+  position: fixed;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--tl-accent);
+  color: var(--tl-on-accent);
+  border: none;
+  border-radius: 8px;
+  box-shadow: 0 4px 14px var(--tl-shadow);
+  font: 600 13px/1 var(--tl-font);
+  animation: taplexAppear 120ms ease-out;
+}
+
+.taplex-trigger-pill:hover {
+  background: var(--tl-accent-hover);
+}
+
+.taplex-trigger-pill:focus-visible {
+  outline-offset: 2px;
+}
+
+.taplex-trigger-pill svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* Card */
+
+.taplex-card {
+  pointer-events: auto;
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  width: 350px;
+  max-width: calc(100vw - 24px);
+  max-height: min(460px, calc(100vh - 24px));
+  overflow: hidden;
+  background: var(--tl-surface);
+  color: var(--tl-text);
+  border: 1px solid var(--tl-line);
+  border-radius: 12px;
+  box-shadow: 0 10px 32px var(--tl-shadow);
+  font: 400 13.5px/1.5 var(--tl-font);
+  text-align: left;
+  animation: taplexAppear 120ms ease-out;
+}
+
+.taplex-card.dragging {
+  user-select: none;
+  box-shadow: 0 16px 44px var(--tl-shadow);
+}
+
+.taplex-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 10px 8px 16px;
+  flex-shrink: 0;
+  cursor: grab;
+  user-select: none;
+}
+
+.taplex-card.dragging .taplex-header {
+  cursor: grabbing;
+}
+
+.taplex-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--tl-line-strong) transparent;
+}
+
+.taplex-word-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.taplex-word {
+  margin: 0;
+  padding: 0 4px;
+  margin-left: -4px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  border-radius: 3px;
+  background: linear-gradient(var(--tl-marker), var(--tl-marker)) no-repeat left / 0% 100%;
+}
+
+/* Saving a word draws the highlighter across it. */
+.taplex-header.saved .taplex-word {
+  color: var(--tl-on-marker);
+  background-size: 100% 100%;
+  transition: background-size 220ms ease-out;
+}
+
+.taplex-phonetic {
+  font-size: 13px;
+  color: var(--tl-text-muted);
+}
+
+.taplex-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.taplex-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tl-text-soft);
+}
+
+.taplex-icon-btn svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.taplex-icon-btn:hover {
+  background: var(--tl-sunken);
+  color: var(--tl-text);
+}
+
+.taplex-icon-btn.saved svg path {
+  fill: var(--tl-marker);
+}
+
+.taplex-icon-btn.copied {
+  color: var(--tl-accent);
+}
+
+/* Translation: the reason the reader opened the card, so it is the largest text on it. */
+
+.taplex-translation-text {
+  font-family: var(--tl-font-translation);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.taplex-card.phrase .taplex-translation-text {
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+.taplex-alt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.taplex-alt-label {
+  font-size: 12px;
+  color: var(--tl-text-muted);
+}
+
+.taplex-alt-chip {
+  padding: 2px 8px;
+  border: 1px solid var(--tl-line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tl-text-soft);
+  font-family: var(--tl-font-translation);
+  font-size: 13px;
+}
+
+.taplex-alt-chip:hover {
+  border-color: var(--tl-accent);
+  color: var(--tl-accent);
+}
+
+.taplex-phrase-source {
+  max-height: 96px;
+  overflow-y: auto;
+  color: var(--tl-text-soft);
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--tl-line-strong) transparent;
+}
+
+/* Sentence in context */
+
+.taplex-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--tl-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.taplex-text-btn:hover {
+  color: var(--tl-accent-hover);
+  text-decoration: underline;
+}
+
+.taplex-text-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.taplex-context-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--tl-sunken);
+}
+
+.taplex-context-sentence {
+  font-size: 13px;
+  color: var(--tl-text-soft);
+}
+
+.taplex-context-sentence mark {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--tl-marker);
+  color: var(--tl-on-marker);
+}
+
+.taplex-inline-translation {
+  font-family: var(--tl-font-translation);
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--tl-text);
+}
+
+/* Dictionary */
+
+.taplex-dictionary {
+  padding-top: 12px;
+  border-top: 1px solid var(--tl-line);
+}
+
+.taplex-pos-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 10px -8px;
+}
+
+.taplex-pos-tab {
+  padding: 3px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tl-text-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+button.taplex-pos-tab:hover {
+  background: var(--tl-sunken);
+  color: var(--tl-text);
+}
+
+button.taplex-pos-tab.active {
+  background: var(--tl-accent-soft);
+  color: var(--tl-accent-hover);
+}
+
+.taplex-definitions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: sense;
+}
+
+/* Numbered like a printed dictionary, but only when a word has several senses. */
+.taplex-definitions.numbered .taplex-def-item {
+  position: relative;
+  padding-left: 20px;
+  counter-increment: sense;
+}
+
+.taplex-definitions.numbered .taplex-def-item::before {
+  content: counter(sense);
+  position: absolute;
+  left: 0;
+  color: var(--tl-text-muted);
+}
+
+.taplex-example {
+  margin-top: 2px;
+  color: var(--tl-text-muted);
+  font-style: italic;
+}
+
+.taplex-def-translation {
+  margin-top: 4px;
+}
+
+/* Status */
+
+.taplex-muted {
+  font-size: 13px;
+  color: var(--tl-text-muted);
+}
+
+.taplex-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--tl-text-muted);
+}
+
+.taplex-spinner {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border: 2px solid var(--tl-line-strong);
+  border-top-color: var(--tl-accent);
+  border-radius: 50%;
+  animation: taplexSpin 700ms linear infinite;
+}
+
+.taplex-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 8px;
+  background: var(--tl-danger-soft);
+  color: var(--tl-danger);
+  font-size: 13px;
+}
+
+.taplex-retry-btn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.taplex-retry-btn:hover {
+  background: var(--tl-danger);
+  border-color: var(--tl-danger);
+  color: var(--tl-surface);
+}
+
+@keyframes taplexAppear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes taplexSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taplex-card,
+  .taplex-trigger-pill {
+    animation: none;
+  }
+
+  .taplex-header.saved .taplex-word {
+    transition: none;
+  }
+
+  .taplex-spinner {
+    animation-duration: 2s;
+  }
+}

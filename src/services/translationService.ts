@@ -1,19 +1,9 @@
+import { fetchWithTimeout, httpError } from '@/services/http';
+import { API_CONFIG } from '@/config/env';
 import type { TargetLanguageCode, TranslationData } from '@/types';
 
 export interface ITranslationProvider {
   translate(text: string, targetLanguage: TargetLanguageCode): Promise<TranslationData | null>;
-}
-
-const REQUEST_TIMEOUT_MS = 3000;
-
-async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
-  const controller = new AbortController();
-  const timerId = setTimeout((): void => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { signal: controller.signal });
-  } finally {
-    clearTimeout(timerId);
-  }
 }
 
 export class GoogleTranslateService implements ITranslationProvider {
@@ -21,7 +11,7 @@ export class GoogleTranslateService implements ITranslationProvider {
     text: string,
     targetLanguage: TargetLanguageCode,
   ): Promise<TranslationData | null> {
-    if (targetLanguage === 'none') {
+    if (targetLanguage === 'none' || !API_CONFIG.translateApiUrl) {
       return null;
     }
 
@@ -34,11 +24,11 @@ export class GoogleTranslateService implements ITranslationProvider {
     params.append('dt', 't');
     params.append('dt', 'at');
 
-    const url = `https://translate.googleapis.com/translate_a/single?${params.toString()}`;
-    const response = await fetchWithTimeout(url, REQUEST_TIMEOUT_MS);
+    const url = `${API_CONFIG.translateApiUrl}?${params.toString()}`;
+    const response = await fetchWithTimeout(url);
 
     if (!response.ok) {
-      throw new Error(`Google Translate request failed with status ${response.status}`);
+      throw httpError('Google Translate', response.status);
     }
 
     const payload: unknown = await response.json();
@@ -77,12 +67,21 @@ export class GoogleTranslateService implements ITranslationProvider {
     return joined.length > 0 ? joined : null;
   }
 
+  private normalizeForCompare(value: string): string {
+    return value
+      .normalize('NFC')
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
   private extractAlternatives(payload: unknown, primary: string): string[] {
     if (!Array.isArray(payload) || !Array.isArray(payload[5])) {
       return [];
     }
 
-    const seen = new Set<string>([primary.trim().toLowerCase()]);
+    const seen = new Set<string>([this.normalizeForCompare(primary)]);
     const alternatives: string[] = [];
     const groups = payload[5] as unknown[];
 
@@ -96,7 +95,7 @@ export class GoogleTranslateService implements ITranslationProvider {
           continue;
         }
         const cleaned = candidate[0].trim();
-        const key = cleaned.toLowerCase();
+        const key = this.normalizeForCompare(cleaned);
         if (cleaned.length > 0 && !seen.has(key)) {
           seen.add(key);
           alternatives.push(cleaned);
@@ -112,6 +111,9 @@ export class GoogleTranslateService implements ITranslationProvider {
 }
 
 interface MyMemoryResponse {
+  /** Real status of the request. Sent as a number or a string, often alongside HTTP 200. */
+  responseStatus?: number | string;
+  quotaFinished?: boolean | null;
   responseData?: {
     translatedText?: string;
   };
@@ -122,7 +124,7 @@ export class MyMemoryTranslationService implements ITranslationProvider {
     text: string,
     targetLanguage: TargetLanguageCode,
   ): Promise<TranslationData | null> {
-    if (targetLanguage === 'none') {
+    if (targetLanguage === 'none' || !API_CONFIG.myMemoryApiUrl) {
       return null;
     }
 
@@ -131,14 +133,24 @@ export class MyMemoryTranslationService implements ITranslationProvider {
       langpair: `en|${targetLanguage}`,
     });
 
-    const url = `https://api.mymemory.translated.net/get?${params.toString()}`;
-    const response = await fetchWithTimeout(url, REQUEST_TIMEOUT_MS);
+    const url = `${API_CONFIG.myMemoryApiUrl}?${params.toString()}`;
+    const response = await fetchWithTimeout(url);
 
     if (!response.ok) {
-      throw new Error(`MyMemory request failed with status ${response.status}`);
+      throw httpError('MyMemory', response.status);
     }
 
     const data = (await response.json()) as MyMemoryResponse;
+
+    // MyMemory puts its error text in `translatedText`, so check the status before trusting it.
+    if (data.quotaFinished) {
+      throw httpError('MyMemory', 429);
+    }
+    const status = Number(data.responseStatus ?? 200);
+    if (status !== 200) {
+      throw httpError('MyMemory', status);
+    }
+
     const translated = data.responseData?.translatedText?.trim();
 
     if (!translated) {
@@ -168,17 +180,23 @@ export class FallbackTranslationService implements ITranslationProvider {
       return null;
     }
 
+    let firstError: unknown = null;
+
     for (const provider of this.providers) {
       try {
         const result = await provider.translate(text, targetLanguage);
         if (result && result.text.trim().length > 0) {
           return result;
         }
-      } catch {
-        // Fall through to the next configured provider.
+      } catch (error: unknown) {
+        // Try the next provider, but remember the failure so it isn't reported as "not found".
+        firstError ??= error;
       }
     }
 
+    if (firstError !== null) {
+      throw firstError;
+    }
     return null;
   }
 }
