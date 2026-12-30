@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TapLex</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="brand">
+          <img class="brand-icon" src="icons/icon48.png" alt="TapLex icon" width="28" height="28" />
+          <div>
+            <h1 class="brand-title">TapLex</h1>
+            <p class="brand-subtitle">Instant English lookup &amp; translation</p>
+          </div>
+        </div>
+
+        <label class="switch" title="Enable or disable TapLex on web pages">
+          <input id="enabled-toggle" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </header>
+
+      <nav class="tabs" role="tablist">
+        <button id="tab-lookup" class="tab active" type="button" role="tab" aria-selected="true">
+          Lookup &amp; Settings
+        </button>
+        <button id="tab-saved" class="tab" type="button" role="tab" aria-selected="false">
+          Saved Words (<span id="saved-count">0</span>)
+        </button>
+      </nav>
+
+      <main id="panel-lookup" class="panel">
+        <form id="search-form" class="search-form">
+          <input
+            id="search-input"
+            class="search-input"
+            type="text"
+            placeholder="Try a word or phrase…"
+            autocomplete="off"
+          />
+          <button class="search-btn" type="submit">Look up</button>
+        </form>
+
+        <section id="search-result" class="search-result hidden" aria-live="polite"></section>
+
+        <section class="settings-card">
+          <div class="field">
+            <label for="trigger-select">Page Trigger</label>
+            <select id="trigger-select">
+              <option value="dblclick">Double-click a word (Alt+Click also works)</option>
+              <option value="alt-click">Alt + Click a word</option>
+              <option value="select">Highlight / Select a word</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="language-select">Translation Language</label>
+            <select id="language-select"></select>
+          </div>
+        </section>
+
+        <p class="tip">
+          Tip: On news sites, hold <strong>Alt + Click</strong> to look up words inside clickable headlines without opening the link.
+        </p>
+      </main>
+
+      <main id="panel-saved" class="panel hidden">
+        <div id="saved-list" class="saved-list"></div>
+      </main>
+    </div>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
