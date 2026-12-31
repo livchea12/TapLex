@@ -66,6 +66,8 @@ Then, on any allowed page:
 | Move the card | Drag it by its top edge |
 | Close the card | Press <kbd>Esc</kbd> or click outside it |
 
+If you highlight a phrase and cut off part of the first or last word, TapLex fixes it for you. If you highlight part of a single word, it looks up that part and offers the whole word too.
+
 Click the TapLex icon to change the language or the theme, and to see your allowed sites and saved words.
 
 <img src="docs/popup.png" alt="The TapLex popup in dark mode, with an allowed site, the language and theme settings, and short instructions" width="340" />

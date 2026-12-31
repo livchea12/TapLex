@@ -95,7 +95,11 @@ async function refreshState(): Promise<void> {
   }
 }
 
-async function loadDictionary(word: string, requestId: number): Promise<void> {
+async function loadDictionary(
+  word: string,
+  requestId: number,
+  lookUpFullWord?: () => void,
+): Promise<void> {
   const response = await sendRuntimeMessage({ type: 'LOOKUP_DICTIONARY', payload: { word } });
 
   if (response.ok && response.data) {
@@ -108,10 +112,16 @@ async function loadDictionary(word: string, requestId: number): Promise<void> {
   if (requestId !== activeRequestId) {
     return;
   }
-  if (response.ok) {
-    tooltip.updateDictionary(response.data);
+  if (!response.ok) {
+    tooltip.failDictionary(
+      response.code,
+      (): void => void loadDictionary(word, requestId, lookUpFullWord),
+    );
+  } else if (!response.data && lookUpFullWord) {
+    // "electio" isn't a word, so the highlight must have missed a letter of "election".
+    lookUpFullWord();
   } else {
-    tooltip.failDictionary(response.code, (): void => void loadDictionary(word, requestId));
+    tooltip.updateDictionary(response.data);
   }
 }
 
@@ -139,13 +149,25 @@ async function loadTranslation(
 }
 
 function triggerLookup(extracted: ExtractedWord): void {
-  const { word, rect, contextSentence } = extracted;
+  const { word, fullWord, rect, contextSentence } = extracted;
   const requestId = ++activeRequestId;
   const targetLanguage = getTranslationLanguage(currentSettings);
 
-  tooltip.startLookup(word, targetLanguage, savedWords.has(word), rect, contextSentence);
+  const lookUpFullWord = fullWord
+    ? (): void => triggerLookup({ word: fullWord, rect, contextSentence })
+    : undefined;
 
-  void loadDictionary(word, requestId);
+  tooltip.startLookup({
+    word,
+    targetLanguage,
+    isSaved: savedWords.has(word),
+    anchorRect: rect,
+    contextSentence,
+    fullWord,
+    onLookUpFullWord: lookUpFullWord,
+  });
+
+  void loadDictionary(word, requestId, lookUpFullWord);
   if (targetLanguage) {
     void loadTranslation(word, targetLanguage, requestId);
   }

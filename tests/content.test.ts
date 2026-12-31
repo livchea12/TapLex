@@ -169,6 +169,31 @@ describe('highlighting a word', () => {
     );
   });
 
+  it('offers the whole word, and looks it up when chosen', async () => {
+    send('mousedown', 0);
+    send('mouseup', 80);
+    await vi.waitFor(() => button('Look up “superiority” instead').click());
+    expect(background.sendMessage).toHaveBeenLastCalledWith({
+      type: 'LOOKUP_TRANSLATION',
+      payload: { text: 'superiority', targetLanguage: 'km' },
+    });
+    expect(cardText()).not.toContain('instead');
+  });
+
+  it('switches to the whole word when the highlighted part is not a word', async () => {
+    background.sendMessage.mockImplementationOnce(async () => ({ ok: true, data: null }));
+    select(6, 16);
+    send('mousedown', 0);
+    send('mouseup', 80);
+    await vi.waitFor(() =>
+      expect(background.sendMessage).toHaveBeenCalledWith({
+        type: 'LOOKUP_DICTIONARY',
+        payload: { word: 'superiority' },
+      }),
+    );
+    expect(card()?.querySelector('.taplex-word')?.textContent).toBe('superiority');
+  });
+
   it('ignores a plain click that leaves an older selection in place', async () => {
     send('mousedown', 300);
     send('mouseup', 300);

@@ -38,6 +38,18 @@ export interface TooltipCallbacks {
   onChooseTranslation: (word: string, translation: string) => void;
 }
 
+export interface WordCardOptions {
+  word: string;
+  /** Null when translation is turned off. */
+  targetLanguage: TargetLanguageCode | null;
+  isSaved: boolean;
+  anchorRect: DOMRect;
+  contextSentence?: string;
+  /** The whole word on the page, when only part of it was highlighted. */
+  fullWord?: string;
+  onLookUpFullWord?: () => void;
+}
+
 const TOOLTIP_HOST_ID = 'taplex-tooltip-host';
 
 export class TooltipView {
@@ -101,13 +113,15 @@ export class TooltipView {
     placeNear(pill, anchorRect, 8);
   }
 
-  public startLookup(
-    word: string,
-    targetLanguage: TargetLanguageCode | null,
-    isSaved: boolean,
-    anchorRect: DOMRect,
-    contextSentence?: string,
-  ): void {
+  public startLookup({
+    word,
+    targetLanguage,
+    isSaved,
+    anchorRect,
+    contextSentence,
+    fullWord,
+    onLookUpFullWord,
+  }: WordCardOptions): void {
     const { card, result } = this.openCard(word, targetLanguage, anchorRect);
     card.classList.remove('phrase');
 
@@ -119,10 +133,19 @@ export class TooltipView {
       this.translationSlot = createElement('div');
       body.append(this.translationSlot);
       this.showTranslationLoading();
+    }
 
-      if (contextSentence) {
-        body.append(this.buildContextSection(word, contextSentence));
-      }
+    const actions = createElement('div', 'taplex-word-actions');
+    if (fullWord && onLookUpFullWord) {
+      actions.append(
+        createButton('taplex-text-btn', `Look up “${fullWord}” instead`, onLookUpFullWord),
+      );
+    }
+    if (targetLanguage && contextSentence) {
+      actions.append(this.buildContextSection(fullWord ?? word, contextSentence));
+    }
+    if (actions.hasChildNodes()) {
+      body.append(actions);
     }
 
     this.dictionarySlot = createElement('div', 'taplex-dictionary');
