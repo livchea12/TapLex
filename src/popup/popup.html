@@ -26,6 +26,8 @@
 
       <section id="site-banner" class="site-banner hidden" aria-live="polite"></section>
 
+      <p id="popup-notice" class="popup-notice hidden" role="alert"></p>
+
       <nav class="tabs" role="tablist">
         <button id="tab-settings" class="tab active" type="button" role="tab" aria-selected="true">
           Settings
@@ -40,16 +42,6 @@
 
       <main id="panel-settings" class="panel">
         <section class="settings-card">
-          <div class="field">
-            <label for="trigger-select">Single-Word Trigger</label>
-            <select id="trigger-select">
-              <option value="dblclick">Double-click a word</option>
-              <option value="alt-click">Alt + Click a word</option>
-              <option value="select">Highlight a single word</option>
-            </select>
-            <p class="field-hint">Alt + Click always works on clickable links.</p>
-          </div>
-
           <div class="field">
             <label for="language-select">Translation Language</label>
             <select id="language-select"></select>
@@ -72,7 +64,10 @@
           </div>
           <div class="guide-row">
             <span class="guide-label">Words</span>
-            <span>Use your single-word trigger above.</span>
+            <span>
+              Double-click a word, or highlight all or part of it. For a word in a link, use Alt +
+              click.
+            </span>
           </div>
           <div class="guide-row">
             <span class="guide-label">Phrases</span>
@@ -82,11 +77,11 @@
       </main>
 
       <main id="panel-sites" class="panel hidden">
-        <div id="sites-list" class="sites-list"></div>
+        <div id="sites-list" class="scroll-list"></div>
       </main>
 
       <main id="panel-saved" class="panel hidden">
-        <div id="saved-list" class="saved-list"></div>
+        <div id="saved-list" class="scroll-list"></div>
       </main>
     </div>
 

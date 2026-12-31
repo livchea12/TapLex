@@ -15,7 +15,7 @@ function stubFetch(status: number, body: unknown): void {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('MyMemoryTranslationService', () => {
-  const service = new MyMemoryTranslationService();
+  const service = new MyMemoryTranslationService('https://fallback.test/get');
 
   it('returns the translation', async () => {
     stubFetch(200, { responseData: { translatedText: 'ផ្ទះ' }, responseStatus: 200 });
@@ -40,7 +40,7 @@ describe('MyMemoryTranslationService', () => {
 });
 
 describe('FallbackTranslationService', () => {
-  const data: TranslationData = { text: 'ផ្ទះ', targetLanguage: 'km', provider: 'test' };
+  const data: TranslationData = { text: 'ផ្ទះ', targetLanguage: 'km' };
   const failing: ITranslationProvider = {
     translate: () => Promise.reject(new LookupError('timeout', 'slow')),
   };
@@ -65,7 +65,7 @@ describe('FallbackTranslationService', () => {
 });
 
 describe('FreeDictionaryService', () => {
-  const service = new FreeDictionaryService();
+  const service = new FreeDictionaryService('https://dictionary.test/en');
 
   it('treats 404 as "no entry"', async () => {
     stubFetch(404, {});

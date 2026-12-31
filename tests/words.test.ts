@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findWordBounds } from '@/content/wordExtractor';
-import { normalizeWord } from '@/types';
+import { normalizeWord } from '@/text/normalize';
 
 describe('normalizeWord', () => {
   it.each([

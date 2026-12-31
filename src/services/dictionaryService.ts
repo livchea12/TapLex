@@ -1,4 +1,3 @@
-import { API_CONFIG } from '@/config/env';
 import { fetchWithTimeout, httpError } from '@/services/http';
 import type { DictionaryData, WordDefinition, WordMeaning } from '@/types';
 
@@ -14,7 +13,6 @@ interface RawPhonetic {
 interface RawDefinition {
   definition?: string;
   example?: string;
-  synonyms?: string[];
 }
 
 interface RawMeaning {
@@ -23,7 +21,6 @@ interface RawMeaning {
 }
 
 interface RawDictionaryEntry {
-  word?: string;
   phonetic?: string;
   phonetics?: RawPhonetic[];
   meanings?: RawMeaning[];
@@ -32,12 +29,15 @@ interface RawDictionaryEntry {
 const MAX_DEFINITIONS_PER_POS = 3;
 
 export class FreeDictionaryService implements IDictionaryProvider {
+  private readonly apiUrl: string;
+
+  public constructor(apiUrl: string) {
+    this.apiUrl = apiUrl;
+  }
+
   public async lookup(word: string): Promise<DictionaryData | null> {
-    if (!API_CONFIG.dictionaryApiUrl) {
-      throw new Error('VITE_DICTIONARY_API_URL is not configured in .env.');
-    }
     const encoded = encodeURIComponent(word);
-    const response = await fetchWithTimeout(`${API_CONFIG.dictionaryApiUrl}/${encoded}`);
+    const response = await fetchWithTimeout(`${this.apiUrl}/${encoded}`);
 
     if (response.status === 404) {
       return null;
@@ -52,21 +52,14 @@ export class FreeDictionaryService implements IDictionaryProvider {
       return null;
     }
 
-    const entries = rawEntries as RawDictionaryEntry[];
-    return this.parseEntries(word, entries);
+    return this.parseEntries(rawEntries as RawDictionaryEntry[]);
   }
 
-  private parseEntries(fallbackWord: string, entries: RawDictionaryEntry[]): DictionaryData {
-    const primary = entries[0];
-    const phonetic = this.extractPhonetic(entries);
-    const audioUrl = this.extractAudioUrl(entries);
-    const meanings = this.mergeMeanings(entries);
-
+  private parseEntries(entries: RawDictionaryEntry[]): DictionaryData {
     return {
-      word: primary.word ?? fallbackWord,
-      phonetic,
-      audioUrl,
-      meanings,
+      phonetic: this.extractPhonetic(entries),
+      audioUrl: this.extractAudioUrl(entries),
+      meanings: this.mergeMeanings(entries),
     };
   }
 
@@ -135,9 +128,6 @@ export class FreeDictionaryService implements IDictionaryProvider {
               typeof rawDef.example === 'string' && rawDef.example.trim().length > 0
                 ? rawDef.example.trim()
                 : undefined,
-            synonyms: Array.isArray(rawDef.synonyms)
-              ? rawDef.synonyms.filter((s: unknown): s is string => typeof s === 'string').slice(0, 4)
-              : [],
           });
         }
 

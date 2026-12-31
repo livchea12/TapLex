@@ -70,7 +70,7 @@ p {
   flex-direction: column;
   width: 350px;
   max-width: calc(100vw - 24px);
-  max-height: min(460px, calc(100vh - 24px));
+  max-height: min(460px, var(--card-room, calc(100vh - 24px)));
   overflow: hidden;
   background: var(--tl-surface);
   color: var(--tl-text);

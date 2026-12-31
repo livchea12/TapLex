@@ -1,5 +1,4 @@
 import { fetchWithTimeout, httpError } from '@/services/http';
-import { API_CONFIG } from '@/config/env';
 import type { TargetLanguageCode, TranslationData } from '@/types';
 
 export interface ITranslationProvider {
@@ -7,14 +6,16 @@ export interface ITranslationProvider {
 }
 
 export class GoogleTranslateService implements ITranslationProvider {
+  private readonly apiUrl: string;
+
+  public constructor(apiUrl: string) {
+    this.apiUrl = apiUrl;
+  }
+
   public async translate(
     text: string,
     targetLanguage: TargetLanguageCode,
   ): Promise<TranslationData | null> {
-    if (targetLanguage === 'none' || !API_CONFIG.translateApiUrl) {
-      return null;
-    }
-
     const params = new URLSearchParams({
       client: 'gtx',
       sl: 'en',
@@ -24,7 +25,7 @@ export class GoogleTranslateService implements ITranslationProvider {
     params.append('dt', 't');
     params.append('dt', 'at');
 
-    const url = `${API_CONFIG.translateApiUrl}?${params.toString()}`;
+    const url = `${this.apiUrl}?${params.toString()}`;
     const response = await fetchWithTimeout(url);
 
     if (!response.ok) {
@@ -45,7 +46,6 @@ export class GoogleTranslateService implements ITranslationProvider {
       text: translated,
       alternatives: alternatives.length > 0 ? alternatives : undefined,
       targetLanguage,
-      provider: 'Google Translate',
     };
   }
 
@@ -120,20 +120,22 @@ interface MyMemoryResponse {
 }
 
 export class MyMemoryTranslationService implements ITranslationProvider {
+  private readonly apiUrl: string;
+
+  public constructor(apiUrl: string) {
+    this.apiUrl = apiUrl;
+  }
+
   public async translate(
     text: string,
     targetLanguage: TargetLanguageCode,
   ): Promise<TranslationData | null> {
-    if (targetLanguage === 'none' || !API_CONFIG.myMemoryApiUrl) {
-      return null;
-    }
-
     const params = new URLSearchParams({
       q: text,
       langpair: `en|${targetLanguage}`,
     });
 
-    const url = `${API_CONFIG.myMemoryApiUrl}?${params.toString()}`;
+    const url = `${this.apiUrl}?${params.toString()}`;
     const response = await fetchWithTimeout(url);
 
     if (!response.ok) {
@@ -160,7 +162,6 @@ export class MyMemoryTranslationService implements ITranslationProvider {
     return {
       text: translated,
       targetLanguage,
-      provider: 'MyMemory',
     };
   }
 }
@@ -176,11 +177,7 @@ export class FallbackTranslationService implements ITranslationProvider {
     text: string,
     targetLanguage: TargetLanguageCode,
   ): Promise<TranslationData | null> {
-    if (targetLanguage === 'none') {
-      return null;
-    }
-
-    let firstError: unknown = null;
+    const errors: unknown[] = [];
 
     for (const provider of this.providers) {
       try {
@@ -190,12 +187,12 @@ export class FallbackTranslationService implements ITranslationProvider {
         }
       } catch (error: unknown) {
         // Try the next provider, but remember the failure so it isn't reported as "not found".
-        firstError ??= error;
+        errors.push(error);
       }
     }
 
-    if (firstError !== null) {
-      throw firstError;
+    if (errors.length > 0) {
+      throw errors[0];
     }
     return null;
   }

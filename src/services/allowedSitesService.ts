@@ -1,3 +1,5 @@
+import { SerialQueue } from '@/services/serialQueue';
+
 export const ALLOWED_SITES_STORAGE_KEY = 'taplex_allowed_sites_v1';
 export const DYNAMIC_SCRIPT_ID = 'taplex-allowed-sites';
 
@@ -39,40 +41,26 @@ export function domainToMatchPatterns(domain: string): string[] {
   ];
 }
 
-export function extractDomainsFromOrigins(origins: readonly string[]): string[] {
+/** Turns URLs, match patterns or stored values into a sorted list of valid site names. */
+export function toUniqueDomains(values: readonly unknown[]): string[] {
   const unique = new Set<string>();
-  for (const origin of origins) {
-    const cleaned = origin.replace(/\/\*$/, '');
-    const normalized = normalizeSiteHost(cleaned);
-    if (normalized) {
-      unique.add(normalized);
+  for (const value of values) {
+    const domain = typeof value === 'string' ? normalizeSiteHost(value) : null;
+    if (domain) {
+      unique.add(domain);
     }
   }
   return Array.from(unique).sort((a: string, b: string): number => a.localeCompare(b));
 }
 
 export class AllowedSitesService {
-  private pendingWrite: Promise<unknown> = Promise.resolve();
+  private readonly writes = new SerialQueue();
+  private readonly syncs = new SerialQueue();
 
   public async listDomains(): Promise<string[]> {
     const stored = await chrome.storage.local.get(ALLOWED_SITES_STORAGE_KEY);
-    const raw = stored[ALLOWED_SITES_STORAGE_KEY];
-    if (!Array.isArray(raw)) {
-      return [];
-    }
-
-    const unique = new Set<string>();
-    for (const item of raw) {
-      if (typeof item !== 'string') {
-        continue;
-      }
-      const normalized = normalizeSiteHost(item);
-      if (normalized) {
-        unique.add(normalized);
-      }
-    }
-
-    return Array.from(unique).sort((a: string, b: string): number => a.localeCompare(b));
+    const raw: unknown = stored[ALLOWED_SITES_STORAGE_KEY];
+    return Array.isArray(raw) ? toUniqueDomains(raw) : [];
   }
 
   public addDomain(rawDomain: string): Promise<string[]> {
@@ -81,12 +69,7 @@ export class AllowedSitesService {
       throw new Error('Invalid website domain.');
     }
 
-    return this.update((domains: string[]): string[] => {
-      if (domains.includes(normalized)) {
-        return domains;
-      }
-      return [...domains, normalized].sort((a: string, b: string): number => a.localeCompare(b));
-    });
+    return this.update((domains: string[]): string[] => toUniqueDomains([...domains, normalized]));
   }
 
   public removeDomain(rawDomain: string): Promise<string[]> {
@@ -100,16 +83,15 @@ export class AllowedSitesService {
     );
   }
 
-  public async isAllowed(rawUrlOrHost: string): Promise<boolean> {
-    const normalized = normalizeSiteHost(rawUrlOrHost);
-    if (!normalized) {
-      return false;
-    }
-    const domains = await this.listDomains();
-    return domains.includes(normalized);
+  /**
+   * Runs one sync at a time. Allowing a site triggers both the browser's permission event and the
+   * popup's message, and overlapping syncs would both try to register the same script ID.
+   */
+  public syncRegisteredScripts(providedDomains?: string[]): Promise<void> {
+    return this.syncs.run((): Promise<void> => this.applyRegisteredScripts(providedDomains));
   }
 
-  public async syncRegisteredScripts(providedDomains?: string[]): Promise<void> {
+  private async applyRegisteredScripts(providedDomains?: string[]): Promise<void> {
     const domains = providedDomains ?? (await this.listDomains());
     const existing = await chrome.scripting.getRegisteredContentScripts({
       ids: [DYNAMIC_SCRIPT_ID],
@@ -160,13 +142,10 @@ export class AllowedSitesService {
   }
 
   private update(change: (domains: string[]) => string[]): Promise<string[]> {
-    const run = async (): Promise<string[]> => {
+    return this.writes.run(async (): Promise<string[]> => {
       const next = change(await this.listDomains());
       await chrome.storage.local.set({ [ALLOWED_SITES_STORAGE_KEY]: next });
       return next;
-    };
-    const result = this.pendingWrite.then(run, run);
-    this.pendingWrite = result;
-    return result;
+    });
   }
 }

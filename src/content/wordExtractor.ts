@@ -1,4 +1,4 @@
-import { normalizePhrase, normalizeWord } from '@/types';
+import { normalizePhrase, normalizeWord } from '@/text/normalize';
 
 export interface ExtractedWord {
   word: string;
@@ -51,19 +51,9 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return target.closest('[contenteditable="true"]') !== null;
 }
 
-export function extractSelectedWord(): ExtractedWord | null {
+function readSelection(): { text: string; range: Range; rect: DOMRect } | null {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-    return null;
-  }
-
-  const rawText = selection.toString().trim();
-  if (/\s/.test(rawText)) {
-    return null;
-  }
-
-  const word = normalizeWord(rawText);
-  if (!word) {
     return null;
   }
 
@@ -72,36 +62,37 @@ export function extractSelectedWord(): ExtractedWord | null {
   if (rect.width === 0 && rect.height === 0) {
     return null;
   }
+  return { text: selection.toString().trim(), range, rect };
+}
 
+export function extractSelectedWord(): ExtractedWord | null {
+  const selected = readSelection();
+  if (!selected || /\s/.test(selected.text)) {
+    return null;
+  }
+
+  const word = normalizeWord(selected.text);
+  if (!word) {
+    return null;
+  }
   return {
     word,
-    rect,
-    contextSentence: extractContextSentence(range, word),
+    rect: selected.rect,
+    contextSentence: extractContextSentence(selected.range, word),
   };
 }
 
 export function extractSelectedPhrase(): ExtractedPhrase | null {
-  const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-    return null;
-  }
-
-  const phrase = normalizePhrase(selection.toString());
+  const selected = readSelection();
+  const phrase = selected && normalizePhrase(selected.text);
   if (!phrase || !/\s/.test(phrase)) {
     return null;
   }
-
-  const range = selection.getRangeAt(0);
-  const rect = range.getBoundingClientRect();
-  if (rect.width === 0 && rect.height === 0) {
-    return null;
-  }
-
-  return { phrase, rect };
+  return { phrase, rect: selected.rect };
 }
 
 export function extractWordAtPoint(clientX: number, clientY: number): ExtractedWord | null {
-  const range = createCaretRange(clientX, clientY);
+  const range = document.caretRangeFromPoint(clientX, clientY);
   if (!range || range.startContainer.nodeType !== Node.TEXT_NODE) {
     return null;
   }
@@ -195,7 +186,7 @@ function extractContextSentence(wordRange: Range, word: string): string | undefi
     return undefined;
   }
 
-  let offset = -1;
+  let offset: number;
   try {
     const prefixRange = document.createRange();
     prefixRange.setStart(block, 0);
@@ -262,35 +253,4 @@ function extractContextSentence(wordRange: Range, word: string): string | undefi
   }
 
   return normalized;
-}
-
-interface CaretPositionLike {
-  offsetNode: Node;
-  offset: number;
-}
-
-type DocumentWithCaret = Document & {
-  caretRangeFromPoint?: (x: number, y: number) => Range | null;
-  caretPositionFromPoint?: (x: number, y: number) => CaretPositionLike | null;
-};
-
-function createCaretRange(clientX: number, clientY: number): Range | null {
-  const doc = document as DocumentWithCaret;
-
-  if (typeof doc.caretRangeFromPoint === 'function') {
-    return doc.caretRangeFromPoint(clientX, clientY);
-  }
-
-  if (typeof doc.caretPositionFromPoint === 'function') {
-    const pos = doc.caretPositionFromPoint(clientX, clientY);
-    if (!pos) {
-      return null;
-    }
-    const range = document.createRange();
-    range.setStart(pos.offsetNode, pos.offset);
-    range.setEnd(pos.offsetNode, pos.offset);
-    return range;
-  }
-
-  return null;
 }

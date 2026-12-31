@@ -6,45 +6,31 @@ const rootDir = resolve(process.cwd());
 const distDir = resolve(rootDir, 'dist');
 const publicDir = resolve(rootDir, 'public');
 
-function deriveHostPermissions(env) {
-  const urlKeys = [
-    'VITE_DICTIONARY_API_URL',
-    'VITE_TRANSLATE_API_URL',
-    'VITE_MYMEMORY_API_URL',
-  ];
+const REQUIRED_API_URLS = ['VITE_DICTIONARY_API_URL', 'VITE_MYMEMORY_API_URL'];
+const OPTIONAL_API_URLS = ['VITE_TRANSLATE_API_URL'];
 
-  const origins = new Set();
-  for (const key of urlKeys) {
-    const raw = (env[key] ?? '').trim();
-    if (!raw) {
-      continue;
-    }
-    try {
-      const parsed = new URL(raw);
-      origins.add(`${parsed.origin}/*`);
-    } catch {
-      throw new Error(`Invalid URL in ${key}: "${raw}"`);
-    }
+function deriveHostPermissions(env) {
+  const isSet = (key) => Boolean((env[key] ?? '').trim());
+  const missing = REQUIRED_API_URLS.filter((key) => !isSet(key));
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing ${missing.join(', ')}. Copy .env.example to .env, or add them to your .env.`,
+    );
   }
 
-  return Array.from(origins);
+  const origins = [...REQUIRED_API_URLS, ...OPTIONAL_API_URLS.filter(isSet)].map((key) => {
+    try {
+      return `${new URL(env[key].trim()).origin}/*`;
+    } catch {
+      throw new Error(`Invalid URL in ${key}: "${env[key]}"`);
+    }
+  });
+  return Array.from(new Set(origins));
 }
 
-/**
- * Bundles each Chrome Manifest V3 entry point with its required output format:
- * - content.js: self-contained IIFE (safe on strict CSP news sites)
- * - background.js: single-file ES module service worker
- * - popup.js: single-file ES module for toolbar popup
- */
 async function runBuild() {
   const env = loadEnv('production', rootDir, 'VITE_');
   const hostPermissions = deriveHostPermissions(env);
-
-  if (hostPermissions.length === 0) {
-    console.warn(
-      'Warning: No VITE_*_API_URL endpoints found in .env. Copy .env.example to .env and configure your endpoints.',
-    );
-  }
 
   rmSync(distDir, { recursive: true, force: true });
   mkdirSync(distDir, { recursive: true });
@@ -54,7 +40,7 @@ async function runBuild() {
       name: 'TapLexContent',
       entry: resolve(rootDir, 'src/content/index.ts'),
       fileName: 'content.js',
-      formats: ['iife'],
+      formats: ['iife'], // Content scripts can't be ES modules.
     },
     {
       name: 'TapLexBackground',
@@ -115,6 +101,6 @@ async function runBuild() {
 }
 
 runBuild().catch((error) => {
-  console.error('Build failed:', error);
+  console.error('Build failed:', error instanceof Error ? error.message : error);
   process.exit(1);
 });
