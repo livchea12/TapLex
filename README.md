@@ -26,11 +26,13 @@ You need [Node.js](https://nodejs.org) 20.19 or newer and [pnpm](https://pnpm.io
    pnpm install
    ```
 
-2. Copy `.env.example` to `.env`. It works without any changes.
+2. Copy `.env.example` to `.env`:
 
    ```sh
    cp .env.example .env
    ```
+
+   **Recommended:** add a Google Translate address to `VITE_TRANSLATE_API_URL` in `.env`. Its translations are usually better, especially for Khmer. See [Better translations](#better-translations).
 
 3. Build the extension:
 
@@ -72,6 +74,10 @@ Click the TapLex icon to change the language or the theme, and to see your allow
 
 <img src="docs/popup.png" alt="The TapLex popup in dark mode, with an allowed site, the language and theme settings, and short instructions" width="340" />
 
+## Accuracy
+
+Definitions and translations come from external services, so TapLex can't guarantee that they're accurate. If a meaning or translation doesn't fit the context, check it in another dictionary or translator.
+
 ## API addresses
 
 TapLex gets its results from free web services. Their addresses are set in `.env`:
@@ -79,14 +85,23 @@ TapLex gets its results from free web services. Their addresses are set in `.env
 | Variable | Used for | Request sent | Expected response |
 | --- | --- | --- | --- |
 | `VITE_DICTIONARY_API_URL` | Definitions and pronunciation | `<address>/<word>` | [Free Dictionary API](https://dictionaryapi.dev) format |
-| `VITE_MYMEMORY_API_URL` | Translations | `<address>?q=<text>&langpair=en\|<language>` | [MyMemory](https://mymemory.translated.net/doc/spec.php) format |
-| `VITE_TRANSLATE_API_URL` | Optional. Translations, tried before MyMemory | `<address>?client=gtx&sl=en&tl=<language>&q=<text>&dt=t&dt=at` | Google Translate array format |
+| `VITE_TRANSLATE_API_URL` | Translations, tried first (recommended) | `<address>?client=gtx&sl=en&tl=<language>&q=<text>&dt=t&dt=at` | Google Translate array format |
+| `VITE_MYMEMORY_API_URL` | Translations, used when the first one isn't set or fails | `<address>?q=<text>&langpair=en\|<language>` | [MyMemory](https://mymemory.translated.net/doc/spec.php) format |
 
 MyMemory allows [5,000 characters a day](https://mymemory.translated.net/doc/usagelimits.php) for free. Single words use very little of that; long phrases use it up faster.
 
-If you set the optional address, make sure you're allowed to use that service this way.
-
 These addresses are built into the extension, so anyone who has it can read them. Don't put secret keys in them.
+
+### Better translations
+
+TapLex works with MyMemory alone, but Google Translate usually gives better results, especially for Khmer. There are free, unofficial Google Translate addresses that don't need an account or a key:
+
+1. Search the web for "unofficial Google Translate API client=gtx".
+2. Copy the address up to the `?`, without the `?` or anything after it.
+3. Paste it after `VITE_TRANSLATE_API_URL=` in `.env`.
+4. Run `pnpm build` and reload the extension.
+
+Google doesn't support these addresses, so they can be limited, changed or blocked at any time. When that happens, TapLex uses MyMemory instead. Check Google's terms before you use one, especially if you plan to share your build.
 
 ## Privacy
 
@@ -102,7 +117,7 @@ These addresses are built into the extension, so anyone who has it can read them
 | Nothing happens when you double-click | Check that TapLex is turned on and allowed on this site, then refresh the page. |
 | Every word says nothing was found | Check the addresses in `.env`, then build and reload the extension. |
 | The build says an address is missing | Copy the missing line from `.env.example` into `.env`. |
-| A translation looks wrong | Free translations aren't always right. Save the word, then click **Edit** in the popup to write your own. |
+| A translation looks wrong | Add a Google Translate address if you haven't: see [Better translations](#better-translations). You can also save the word, then click **Edit** in the popup to write your own. |
 | "TapLex was updated" | Refresh the page. |
 | "Too many requests" | Wait a minute, then click **Retry**. |
 
@@ -142,7 +157,7 @@ scripts/        Build and icon scripts
 
 ## Credits
 
-Definitions come from [Wiktionary](https://en.wiktionary.org) through the Free Dictionary API, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Translations come from MyMemory, or from the optional service if you set one.
+Definitions come from [Wiktionary](https://en.wiktionary.org) through the Free Dictionary API, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Translations come from Google Translate if you set its address, or from MyMemory.
 
 ## License
 
