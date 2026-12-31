@@ -3,8 +3,8 @@ import {
   AllowedSitesService,
   DYNAMIC_SCRIPT_ID,
   domainToMatchPatterns,
-  extractDomainsFromOrigins,
   normalizeSiteHost,
+  toUniqueDomains,
 } from '@/services/allowedSitesService';
 
 describe('normalizeSiteHost', () => {
@@ -34,14 +34,15 @@ describe('domainToMatchPatterns', () => {
   });
 });
 
-describe('extractDomainsFromOrigins', () => {
+describe('toUniqueDomains', () => {
   it('extracts deduplicated normalized domains from granted origin patterns', () => {
     expect(
-      extractDomainsFromOrigins([
+      toUniqueDomains([
         'https://bbc.com/*',
         'https://www.bbc.com/*',
         'http://bbc.com/*',
         'https://www.reuters.com/*',
+        42,
       ]),
     ).toEqual(['bbc.com', 'reuters.com']);
   });
@@ -89,8 +90,6 @@ describe('AllowedSitesService', () => {
     await service.addDomain('bbc.com');
     await service.addDomain('reuters.com');
     expect(await service.listDomains()).toEqual(['bbc.com', 'reuters.com']);
-    expect(await service.isAllowed('https://www.bbc.com/sport')).toBe(true);
-    expect(await service.isAllowed('https://mail.google.com/')).toBe(false);
 
     await service.removeDomain('bbc.com');
     expect(await service.listDomains()).toEqual(['reuters.com']);
@@ -133,6 +132,31 @@ describe('AllowedSitesService', () => {
     await service.removeDomain('reuters.com');
     await service.syncRegisteredScripts();
     expect(unregisterSpy).toHaveBeenCalledWith({ ids: [DYNAMIC_SCRIPT_ID] });
+  });
+
+  it('registers the script only once when syncs overlap', async () => {
+    const registered = new Set<string>();
+    getRegisteredSpy.mockImplementation(async () => Array.from(registered, (id) => ({ id })));
+    registerSpy.mockImplementation(async ([script]: Array<{ id: string }>) => {
+      if (registered.has(script.id)) {
+        throw new Error(`Duplicate script ID '${script.id}'`);
+      }
+      registered.add(script.id);
+    });
+
+    await Promise.all([
+      service.syncRegisteredScripts(['bbc.com']),
+      service.syncRegisteredScripts(['bbc.com']),
+    ]);
+    expect(registerSpy).toHaveBeenCalledTimes(1);
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps syncing after one sync fails', async () => {
+    registerSpy.mockRejectedValueOnce(new Error('failed'));
+    await expect(service.syncRegisteredScripts(['bbc.com'])).rejects.toThrow('failed');
+    await service.syncRegisteredScripts(['bbc.com']);
+    expect(registerSpy).toHaveBeenCalledTimes(2);
   });
 
   it('prunes domains whose browser host permission was revoked', async () => {

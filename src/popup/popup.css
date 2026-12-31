@@ -166,7 +166,7 @@ button {
   font-weight: 600;
 }
 
-.site-allow-btn {
+.primary-btn {
   flex-shrink: 0;
   height: 28px;
   padding: 0 10px;
@@ -178,7 +178,7 @@ button {
   font-weight: 600;
 }
 
-.site-allow-btn:hover {
+.primary-btn:hover {
   background: var(--tl-accent-hover);
 }
 
@@ -200,9 +200,24 @@ button {
   flex-shrink: 0;
 }
 
-.site-note {
+/* Errors */
+
+.popup-notice {
   margin: 0;
-  font-size: 11.5px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--tl-danger-soft);
+  color: var(--tl-danger);
+  font-size: 12.5px;
+}
+
+.load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 32px 24px;
+  text-align: center;
   color: var(--tl-danger);
 }
 
@@ -264,7 +279,8 @@ button {
   margin-bottom: 5px;
 }
 
-.field select {
+.field select,
+.edit-input {
   height: 34px;
   padding: 0 8px;
   border: 1px solid var(--tl-line-strong);
@@ -275,12 +291,6 @@ button {
 
 .field select:hover {
   border-color: var(--tl-text-muted);
-}
-
-.field-hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--tl-text-muted);
 }
 
 .theme-options {
@@ -343,9 +353,9 @@ button {
   color: var(--tl-text);
 }
 
-/* Allowed sites list */
+/* Allowed sites and saved words */
 
-.sites-list {
+.scroll-list {
   max-height: 360px;
   margin: -14px -16px -16px;
   padding: 0 16px;
@@ -371,17 +381,6 @@ button {
   font-weight: 600;
   color: var(--tl-text);
   overflow-wrap: anywhere;
-}
-
-/* Saved words */
-
-.saved-list {
-  max-height: 380px;
-  margin: -14px -16px -16px;
-  padding: 0 16px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--tl-line-strong) transparent;
 }
 
 .saved-item {
@@ -463,28 +462,9 @@ button {
 .edit-input {
   flex: 1;
   min-width: 0;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--tl-line-strong);
-  border-radius: 6px;
-  background: var(--tl-surface);
-  color: var(--tl-text);
+  height: 28px;
   font-family: var(--tl-font-translation);
   font-size: 14px;
-}
-
-.save-edit-btn {
-  height: 32px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 6px;
-  background: var(--tl-accent);
-  color: var(--tl-on-accent);
-  font-weight: 600;
-}
-
-.save-edit-btn:hover {
-  background: var(--tl-accent-hover);
 }
 
 .empty-state {

@@ -1,7 +1,9 @@
-import { normalizePhrase, normalizeWord } from '@/types';
+import { normalizePhrase, normalizeWord } from '@/text/normalize';
 
 export interface ExtractedWord {
   word: string;
+  /** Set when only part of a word was highlighted, like "goods" for "good". */
+  fullWord?: string;
   rect: DOMRect;
   contextSentence?: string;
 }
@@ -51,57 +53,108 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return target.closest('[contenteditable="true"]') !== null;
 }
 
-export function extractSelectedWord(): ExtractedWord | null {
+/** The word that a selection edge cuts through, or null when the edge is between words. */
+function findCutWord(node: Node, offset: number): { start: number; end: number } | null {
+  if (!(node instanceof Text)) {
+    return null;
+  }
+  const isCut =
+    WORD_CHAR_PATTERN.test(node.data.charAt(offset - 1)) &&
+    WORD_CHAR_PATTERN.test(node.data.charAt(offset));
+  return isCut ? findWordBounds(node.data, offset) : null;
+}
+
+/**
+ * Completes a word at either end of a phrase when at least half of it was highlighted, and drops
+ * it otherwise. Moves the range and returns the matching text.
+ */
+function snapToWholeWords(range: Range, text: string): string {
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  const first = findCutWord(startContainer, startOffset);
+  const last = findCutWord(endContainer, endOffset);
+  let snapped = text;
+
+  if (last) {
+    const selectedLength = endOffset - last.start;
+    if (selectedLength * 2 >= last.end - last.start) {
+      snapped += (endContainer as Text).data.slice(endOffset, last.end);
+      range.setEnd(endContainer, last.end);
+    } else {
+      snapped = snapped.slice(0, -selectedLength);
+      range.setEnd(endContainer, last.start);
+    }
+  }
+  if (first) {
+    const selectedLength = first.end - startOffset;
+    if (selectedLength * 2 >= first.end - first.start) {
+      snapped = (startContainer as Text).data.slice(first.start, startOffset) + snapped;
+      range.setStart(startContainer, first.start);
+    } else {
+      snapped = snapped.slice(selectedLength);
+      range.setStart(startContainer, first.end);
+    }
+  }
+  return snapped;
+}
+
+function readSelection(): { text: string; range: Range; rect: DOMRect } | null {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
     return null;
   }
 
-  const rawText = selection.toString().trim();
-  if (/\s/.test(rawText)) {
-    return null;
-  }
+  const range = selection.getRangeAt(0).cloneRange();
+  const rawText = selection.toString();
+  const isPhrase = /\s/.test(rawText.trim());
+  const text = (isPhrase ? snapToWholeWords(range, rawText) : rawText).trim();
 
-  const word = normalizeWord(rawText);
-  if (!word) {
-    return null;
-  }
-
-  const range = selection.getRangeAt(0);
   const rect = range.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) {
     return null;
   }
+  return { text, range, rect };
+}
 
+function findFullWord({ startContainer, startOffset, endContainer, endOffset }: Range): string | null {
+  const first = findCutWord(startContainer, startOffset);
+  const last = findCutWord(endContainer, endOffset);
+  if (startContainer !== endContainer || (!first && !last)) {
+    return null;
+  }
+  const { data } = startContainer as Text;
+  return normalizeWord(data.slice(first?.start ?? startOffset, last?.end ?? endOffset));
+}
+
+export function extractSelectedWord(): ExtractedWord | null {
+  const selected = readSelection();
+  if (!selected || /\s/.test(selected.text)) {
+    return null;
+  }
+
+  const word = normalizeWord(selected.text);
+  if (!word) {
+    return null;
+  }
+  const fullWord = findFullWord(selected.range);
   return {
     word,
-    rect,
-    contextSentence: extractContextSentence(range, word),
+    fullWord: fullWord && fullWord !== word ? fullWord : undefined,
+    rect: selected.rect,
+    contextSentence: extractContextSentence(selected.range, word),
   };
 }
 
 export function extractSelectedPhrase(): ExtractedPhrase | null {
-  const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-    return null;
-  }
-
-  const phrase = normalizePhrase(selection.toString());
+  const selected = readSelection();
+  const phrase = selected && normalizePhrase(selected.text);
   if (!phrase || !/\s/.test(phrase)) {
     return null;
   }
-
-  const range = selection.getRangeAt(0);
-  const rect = range.getBoundingClientRect();
-  if (rect.width === 0 && rect.height === 0) {
-    return null;
-  }
-
-  return { phrase, rect };
+  return { phrase, rect: selected.rect };
 }
 
 export function extractWordAtPoint(clientX: number, clientY: number): ExtractedWord | null {
-  const range = createCaretRange(clientX, clientY);
+  const range = document.caretRangeFromPoint(clientX, clientY);
   if (!range || range.startContainer.nodeType !== Node.TEXT_NODE) {
     return null;
   }
@@ -195,7 +248,7 @@ function extractContextSentence(wordRange: Range, word: string): string | undefi
     return undefined;
   }
 
-  let offset = -1;
+  let offset: number;
   try {
     const prefixRange = document.createRange();
     prefixRange.setStart(block, 0);
@@ -262,35 +315,4 @@ function extractContextSentence(wordRange: Range, word: string): string | undefi
   }
 
   return normalized;
-}
-
-interface CaretPositionLike {
-  offsetNode: Node;
-  offset: number;
-}
-
-type DocumentWithCaret = Document & {
-  caretRangeFromPoint?: (x: number, y: number) => Range | null;
-  caretPositionFromPoint?: (x: number, y: number) => CaretPositionLike | null;
-};
-
-function createCaretRange(clientX: number, clientY: number): Range | null {
-  const doc = document as DocumentWithCaret;
-
-  if (typeof doc.caretRangeFromPoint === 'function') {
-    return doc.caretRangeFromPoint(clientX, clientY);
-  }
-
-  if (typeof doc.caretPositionFromPoint === 'function') {
-    const pos = doc.caretPositionFromPoint(clientX, clientY);
-    if (!pos) {
-      return null;
-    }
-    const range = document.createRange();
-    range.setStart(pos.offsetNode, pos.offset);
-    range.setEnd(pos.offsetNode, pos.offset);
-    return range;
-  }
-
-  return null;
 }

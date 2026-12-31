@@ -1,3 +1,4 @@
+import { SavedWords, describeFirstSense } from '@/content/savedWords';
 import { TooltipView } from '@/content/tooltipView';
 import {
   extractSelectedPhrase,
@@ -7,147 +8,102 @@ import {
   type ExtractedPhrase,
   type ExtractedWord,
 } from '@/content/wordExtractor';
-import { ALLOWED_SITES_STORAGE_KEY, normalizeSiteHost } from '@/services/allowedSitesService';
+import { normalizeSiteHost } from '@/services/allowedSitesService';
 import { sendRuntimeMessage } from '@/services/messaging';
+import { watchStorage } from '@/services/storageEvents';
 import {
   DEFAULT_SETTINGS,
-  type DictionaryData,
+  getTranslationLanguage,
   type ExtensionSettings,
+  type LookupErrorCode,
   type RuntimeResponse,
-  type SavedWord,
-  type SavedWordDetails,
   type TargetLanguageCode,
   type TranslationData,
-  type WordMeaning,
   type WordLookupResult,
 } from '@/types';
 
+const MIN_DRAG_PX = 3;
+
 let currentSettings: ExtensionSettings = { ...DEFAULT_SETTINGS };
-let savedWordSet = new Set<string>();
 let siteAllowed = true;
 let activeRequestId = 0;
+let mousePressCount = 0;
+let mousePressPoint = { x: 0, y: 0 };
+const savedWords = new SavedWords();
 const currentSiteHost = normalizeSiteHost(window.location.href);
 
 type TapLexWindow = Window & {
   __taplexInitialized?: boolean;
 };
 
-function isSavedWord(word: string): boolean {
-  return savedWordSet.has(word.toLowerCase());
-}
-
-/** The first sense is the one shown first on the card, so it is the one that gets saved. */
-function describeFirstSense(
-  meanings: WordMeaning[],
-): Pick<SavedWord, 'partOfSpeech' | 'definition' | 'example'> {
-  const firstMeaning = meanings[0];
-  const firstDef = firstMeaning?.definitions[0];
-  return {
-    partOfSpeech: firstMeaning?.partOfSpeech,
-    definition: firstDef?.definition,
-    example: firstDef?.example,
-  };
-}
-
-/** Adds results that arrived after the word was saved, even if its card is already closed. */
-function completeSavedWord(details: SavedWordDetails): void {
-  if (isSavedWord(details.word)) {
-    void sendRuntimeMessage<SavedWord[]>({ type: 'COMPLETE_SAVED_WORD', payload: details });
-  }
-}
-
-function handleChosenTranslation(word: string, translation: string): void {
-  if (isSavedWord(word)) {
-    void sendRuntimeMessage<SavedWord[]>({
-      type: 'UPDATE_SAVED_WORD_TRANSLATION',
-      payload: { word, translation },
-    });
+function reportSaveFailure(code: LookupErrorCode | undefined): void {
+  if (code === 'context-invalidated') {
+    tooltip.showStaleNotice();
+  } else {
+    tooltip.showSaveError();
   }
 }
 
 async function toggleSavedWord(result: WordLookupResult): Promise<boolean> {
-  const key = result.word.toLowerCase();
-  const wasSaved = savedWordSet.has(key);
-
-  // Update the set before the write finishes, so results that arrive meanwhile are still added.
-  if (wasSaved) {
-    savedWordSet.delete(key);
-  } else {
-    savedWordSet.add(key);
+  const response = await savedWords.toggle(result);
+  if (!response.ok) {
+    reportSaveFailure(response.code);
   }
+  return savedWords.has(result.word);
+}
 
-  const response = await sendRuntimeMessage<SavedWord[]>(
-    wasSaved
-      ? { type: 'REMOVE_SAVED_WORD', payload: { word: result.word } }
-      : {
-          type: 'SAVE_WORD',
-          payload: {
-            word: result.word,
-            phonetic: result.phonetic,
-            ...describeFirstSense(result.meanings),
-            translation: result.translation?.text,
-            targetLanguage: result.translation?.targetLanguage ?? currentSettings.targetLanguage,
-            savedAt: Date.now(),
-          },
-        },
-  );
-
-  if (response.ok) {
-    return !wasSaved;
+async function chooseTranslation(word: string, translation: string): Promise<void> {
+  const response = await savedWords.chooseTranslation(word, translation);
+  if (response && !response.ok) {
+    reportSaveFailure(response.code);
   }
-
-  if (wasSaved) {
-    savedWordSet.add(key);
-  } else {
-    savedWordSet.delete(key);
-  }
-  if (response.code === 'context-invalidated') {
-    tooltip.showStaleNotice();
-  }
-  return wasSaved;
 }
 
 function requestTranslation(
   text: string,
   targetLanguage: TargetLanguageCode,
 ): Promise<RuntimeResponse<TranslationData | null>> {
-  return sendRuntimeMessage<TranslationData | null>({
-    type: 'LOOKUP_TRANSLATION',
-    payload: { text, targetLanguage },
-  });
+  return sendRuntimeMessage({ type: 'LOOKUP_TRANSLATION', payload: { text, targetLanguage } });
 }
 
 const tooltip = new TooltipView({
   onToggleSave: toggleSavedWord,
-  onTranslateText: (text: string): Promise<RuntimeResponse<TranslationData | null>> =>
-    requestTranslation(text, currentSettings.targetLanguage),
-  onChooseTranslation: handleChosenTranslation,
+  onTranslateText: requestTranslation,
+  onChooseTranslation: (word: string, translation: string): void =>
+    void chooseTranslation(word, translation),
 });
 
-async function refreshState(): Promise<void> {
-  const [settingsRes, savedRes] = await Promise.all([
-    sendRuntimeMessage<ExtensionSettings>({ type: 'GET_SETTINGS' }),
-    sendRuntimeMessage<SavedWord[]>({ type: 'GET_SAVED_WORDS' }),
-  ]);
-
-  if (settingsRes.ok && settingsRes.data) {
-    currentSettings = settingsRes.data;
-    tooltip.setTheme(currentSettings.theme);
-  }
-
-  if (savedRes.ok && Array.isArray(savedRes.data)) {
-    savedWordSet = new Set(savedRes.data.map((item: SavedWord): string => item.word.toLowerCase()));
+function applySettings(settings: ExtensionSettings): void {
+  currentSettings = settings;
+  tooltip.setTheme(settings.theme);
+  if (!settings.enabled) {
+    tooltip.hide();
   }
 }
 
-async function loadDictionary(word: string, requestId: number): Promise<void> {
-  const response = await sendRuntimeMessage<DictionaryData | null>({
-    type: 'LOOKUP_DICTIONARY',
-    payload: { word },
-  });
+async function refreshState(): Promise<void> {
+  const [settingsRes, savedRes] = await Promise.all([
+    sendRuntimeMessage({ type: 'GET_SETTINGS' }),
+    sendRuntimeMessage({ type: 'GET_SAVED_WORDS' }),
+  ]);
 
-  if (response.data) {
-    completeSavedWord({
+  if (settingsRes.ok) {
+    applySettings(settingsRes.data);
+  }
+  if (savedRes.ok) {
+    savedWords.replaceAll(savedRes.data);
+  }
+}
+
+async function loadDictionary(
+  word: string,
+  requestId: number,
+  lookUpFullWord?: () => void,
+): Promise<void> {
+  const response = await sendRuntimeMessage({ type: 'LOOKUP_DICTIONARY', payload: { word } });
+
+  if (response.ok && response.data) {
+    savedWords.complete({
       word,
       phonetic: response.data.phonetic,
       ...describeFirstSense(response.data.meanings),
@@ -156,10 +112,16 @@ async function loadDictionary(word: string, requestId: number): Promise<void> {
   if (requestId !== activeRequestId) {
     return;
   }
-  if (response.ok) {
-    tooltip.updateDictionary(response.data ?? null);
+  if (!response.ok) {
+    tooltip.failDictionary(
+      response.code,
+      (): void => void loadDictionary(word, requestId, lookUpFullWord),
+    );
+  } else if (!response.data && lookUpFullWord) {
+    // "electio" isn't a word, so the highlight must have missed a letter of "election".
+    lookUpFullWord();
   } else {
-    tooltip.failDictionary(response.code, (): void => void loadDictionary(word, requestId));
+    tooltip.updateDictionary(response.data);
   }
 }
 
@@ -170,14 +132,14 @@ async function loadTranslation(
 ): Promise<void> {
   const response = await requestTranslation(text, targetLanguage);
 
-  if (response.data) {
-    completeSavedWord({ word: text, translation: response.data.text, targetLanguage });
+  if (response.ok && response.data) {
+    savedWords.complete({ word: text, translation: response.data.text, targetLanguage });
   }
   if (requestId !== activeRequestId) {
     return;
   }
   if (response.ok) {
-    tooltip.updateTranslation(response.data ?? null);
+    tooltip.updateTranslation(response.data);
   } else {
     tooltip.failTranslation(
       response.code,
@@ -187,35 +149,52 @@ async function loadTranslation(
 }
 
 function triggerLookup(extracted: ExtractedWord): void {
-  const { word, rect, contextSentence } = extracted;
+  const { word, fullWord, rect, contextSentence } = extracted;
   const requestId = ++activeRequestId;
-  const targetLanguage = currentSettings.targetLanguage;
+  const targetLanguage = getTranslationLanguage(currentSettings);
 
-  tooltip.startLookup(word, targetLanguage, isSavedWord(word), rect, contextSentence);
+  const lookUpFullWord = fullWord
+    ? (): void => triggerLookup({ word: fullWord, rect, contextSentence })
+    : undefined;
 
-  void loadDictionary(word, requestId);
-  if (targetLanguage !== 'none') {
+  tooltip.startLookup({
+    word,
+    targetLanguage,
+    isSaved: savedWords.has(word),
+    anchorRect: rect,
+    contextSentence,
+    fullWord,
+    onLookUpFullWord: lookUpFullWord,
+  });
+
+  void loadDictionary(word, requestId, lookUpFullWord);
+  if (targetLanguage) {
     void loadTranslation(word, targetLanguage, requestId);
   }
 }
 
-function triggerPhraseTranslation(extracted: ExtractedPhrase): void {
+function triggerPhraseTranslation(
+  extracted: ExtractedPhrase,
+  targetLanguage: TargetLanguageCode,
+): void {
   const { phrase, rect } = extracted;
   const requestId = ++activeRequestId;
-  const targetLanguage = currentSettings.targetLanguage;
 
-  tooltip.startPhraseTranslation(phrase, targetLanguage, isSavedWord(phrase), rect);
+  tooltip.startPhraseTranslation(phrase, targetLanguage, savedWords.has(phrase), rect);
+  void loadTranslation(phrase, targetLanguage, requestId);
+}
 
-  if (targetLanguage !== 'none') {
-    void loadTranslation(phrase, targetLanguage, requestId);
-  }
+function canLookUp(event: MouseEvent): boolean {
+  return (
+    siteAllowed &&
+    currentSettings.enabled &&
+    !tooltip.isEventInside(event) &&
+    !isEditableTarget(event.target)
+  );
 }
 
 function handleDoubleClick(event: MouseEvent): void {
-  if (!siteAllowed || !currentSettings.enabled || currentSettings.triggerMode !== 'dblclick') {
-    return;
-  }
-  if (tooltip.isEventInside(event) || isEditableTarget(event.target)) {
+  if (!canLookUp(event)) {
     return;
   }
 
@@ -226,13 +205,7 @@ function handleDoubleClick(event: MouseEvent): void {
 }
 
 function handleAltClick(event: MouseEvent): void {
-  if (!siteAllowed || !currentSettings.enabled) {
-    return;
-  }
-  if (!event.altKey) {
-    return;
-  }
-  if (tooltip.isEventInside(event) || isEditableTarget(event.target)) {
+  if (!event.altKey || !canLookUp(event)) {
     return;
   }
 
@@ -244,36 +217,51 @@ function handleAltClick(event: MouseEvent): void {
   }
 }
 
+/**
+ * The mouse was dragged to highlight something. Plain clicks don't count, because a click on a
+ * page button can leave an older selection in place. Double-clicks have their own handler.
+ */
+function isHighlightDrag(event: MouseEvent): boolean {
+  const distance = Math.hypot(
+    event.clientX - mousePressPoint.x,
+    event.clientY - mousePressPoint.y,
+  );
+  return event.detail < 2 && distance >= MIN_DRAG_PX;
+}
+
 function handleMouseUp(event: MouseEvent): void {
-  if (!siteAllowed || !currentSettings.enabled) {
-    return;
-  }
-  if (tooltip.isEventInside(event) || isEditableTarget(event.target)) {
+  if (!canLookUp(event)) {
     return;
   }
 
   // Defer one tick so the browser finalizes drag/triple-click selection ranges.
+  const pressCount = mousePressCount;
   setTimeout((): void => {
-    if (currentSettings.targetLanguage !== 'none') {
+    // In a fast double-click, the second press has already changed the selection by now.
+    if (pressCount !== mousePressCount) {
+      return;
+    }
+    const targetLanguage = getTranslationLanguage(currentSettings);
+    if (targetLanguage) {
       const phrase = extractSelectedPhrase();
       if (phrase) {
         tooltip.showTranslateTrigger(phrase.rect, (): void => {
-          triggerPhraseTranslation(phrase);
+          triggerPhraseTranslation(phrase, targetLanguage);
         });
         return;
       }
     }
 
-    if (currentSettings.triggerMode === 'select') {
-      const extracted = extractSelectedWord();
-      if (extracted) {
-        triggerLookup(extracted);
-      }
+    const extracted = isHighlightDrag(event) ? extractSelectedWord() : null;
+    if (extracted) {
+      triggerLookup(extracted);
     }
   }, 0);
 }
 
-function handleOutsideClick(event: MouseEvent): void {
+function handleMouseDown(event: MouseEvent): void {
+  mousePressCount += 1;
+  mousePressPoint = { x: event.clientX, y: event.clientY };
   if (tooltip.isEventInside(event)) {
     return;
   }
@@ -289,32 +277,10 @@ function handleKeyDown(event: KeyboardEvent): void {
   }
 }
 
-function handleStorageChanges(
-  changes: Record<string, chrome.storage.StorageChange>,
-  areaName: string,
-): void {
-  if (areaName === 'sync' && changes.taplex_settings_v1?.newValue) {
-    currentSettings = {
-      ...DEFAULT_SETTINGS,
-      ...(changes.taplex_settings_v1.newValue as Partial<ExtensionSettings>),
-    };
-    tooltip.setTheme(currentSettings.theme);
-    if (!currentSettings.enabled) {
-      tooltip.hide();
-    }
-  }
-
-  if (areaName === 'local' && Array.isArray(changes.taplex_saved_words_v1?.newValue)) {
-    const updated = changes.taplex_saved_words_v1.newValue as SavedWord[];
-    savedWordSet = new Set(updated.map((item: SavedWord): string => item.word.toLowerCase()));
-  }
-
-  if (areaName === 'local' && Array.isArray(changes[ALLOWED_SITES_STORAGE_KEY]?.newValue)) {
-    const domains = changes[ALLOWED_SITES_STORAGE_KEY].newValue as string[];
-    siteAllowed = currentSiteHost !== null && domains.includes(currentSiteHost);
-    if (!siteAllowed) {
-      tooltip.hide();
-    }
+function applyAllowedSites(domains: string[]): void {
+  siteAllowed = currentSiteHost !== null && domains.includes(currentSiteHost);
+  if (!siteAllowed) {
+    tooltip.hide();
   }
 }
 
@@ -330,9 +296,13 @@ function bootstrap(): void {
   document.addEventListener('dblclick', handleDoubleClick);
   document.addEventListener('click', handleAltClick, true);
   document.addEventListener('mouseup', handleMouseUp);
-  document.addEventListener('mousedown', handleOutsideClick);
+  document.addEventListener('mousedown', handleMouseDown);
   document.addEventListener('keydown', handleKeyDown);
-  chrome.storage.onChanged.addListener(handleStorageChanges);
+  watchStorage({
+    onSettings: applySettings,
+    onSavedWords: (words): void => savedWords.replaceAll(words),
+    onAllowedSites: applyAllowedSites,
+  });
 }
 
 bootstrap();

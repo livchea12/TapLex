@@ -1,12 +1,7 @@
 import type { IDictionaryProvider } from '@/services/dictionaryService';
 import type { ITranslationProvider } from '@/services/translationService';
-import {
-  normalizePhrase,
-  normalizeWord,
-  type DictionaryData,
-  type TargetLanguageCode,
-  type TranslationData,
-} from '@/types';
+import { normalizePhrase, normalizeWord } from '@/text/normalize';
+import type { DictionaryData, TargetLanguageCode, TranslationData } from '@/types';
 
 export class WordLookupService {
   private readonly dictionaryProvider: IDictionaryProvider;
@@ -35,9 +30,6 @@ export class WordLookupService {
     const text = normalizePhrase(rawText);
     if (!text) {
       throw new Error('Please select valid English text to translate.');
-    }
-    if (targetLanguage === 'none') {
-      return null;
     }
     return this.translationProvider.translate(text, targetLanguage);
   }

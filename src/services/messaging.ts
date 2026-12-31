@@ -1,4 +1,4 @@
-import type { RuntimeMessage, RuntimeResponse } from '@/types';
+import type { RuntimeMessage, RuntimeResponse, RuntimeResponseData } from '@/types';
 
 const CONTEXT_INVALIDATED: RuntimeResponse<never> = {
   ok: false,
@@ -10,12 +10,17 @@ const CONTEXT_INVALIDATED: RuntimeResponse<never> = {
  * Sends a message to the background worker. Never rejects: after an extension update,
  * `chrome.runtime` goes away in open tabs and sendMessage throws, which is reported as a code.
  */
-export async function sendRuntimeMessage<T>(message: RuntimeMessage): Promise<RuntimeResponse<T>> {
+export async function sendRuntimeMessage<M extends RuntimeMessage>(
+  message: M,
+): Promise<RuntimeResponse<RuntimeResponseData[M['type']]>> {
   if (!chrome.runtime?.id) {
     return CONTEXT_INVALIDATED;
   }
   try {
-    const response = (await chrome.runtime.sendMessage(message)) as RuntimeResponse<T> | undefined;
+    const response = await chrome.runtime.sendMessage<
+      M,
+      RuntimeResponse<RuntimeResponseData[M['type']]> | undefined
+    >(message);
     return response ?? { ok: false, code: 'unavailable', error: 'TapLex did not respond.' };
   } catch (error: unknown) {
     if (!chrome.runtime?.id) {

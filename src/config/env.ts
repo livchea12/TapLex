@@ -1,15 +1,17 @@
 export interface ApiConfig {
   readonly dictionaryApiUrl: string;
-  readonly translateApiUrl: string;
+  /** Null when it isn't set. MyMemory then handles every translation. */
+  readonly translateApiUrl: string | null;
   readonly myMemoryApiUrl: string;
 }
 
-function cleanBaseUrl(value: string | undefined): string {
-  return (value ?? '').trim().replace(/\/+$/, '');
+function trimTrailingSlashes(url: string): string {
+  return url.trim().replace(/\/+$/, '');
 }
 
+/** `scripts/build.mjs` refuses to build unless the other two addresses are set. */
 export const API_CONFIG: ApiConfig = {
-  dictionaryApiUrl: cleanBaseUrl(import.meta.env.VITE_DICTIONARY_API_URL),
-  translateApiUrl: cleanBaseUrl(import.meta.env.VITE_TRANSLATE_API_URL),
-  myMemoryApiUrl: cleanBaseUrl(import.meta.env.VITE_MYMEMORY_API_URL),
+  dictionaryApiUrl: trimTrailingSlashes(import.meta.env.VITE_DICTIONARY_API_URL),
+  translateApiUrl: trimTrailingSlashes(import.meta.env.VITE_TRANSLATE_API_URL ?? '') || null,
+  myMemoryApiUrl: trimTrailingSlashes(import.meta.env.VITE_MYMEMORY_API_URL),
 };

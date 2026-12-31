@@ -1,3 +1,4 @@
+import { SerialQueue } from '@/services/serialQueue';
 import {
   DEFAULT_SETTINGS,
   SUPPORTED_LANGUAGES,
@@ -7,41 +8,41 @@ import {
   type SavedWordDetails,
 } from '@/types';
 
-const SETTINGS_STORAGE_KEY = 'taplex_settings_v1';
-const VOCAB_STORAGE_KEY = 'taplex_saved_words_v1';
+export const SETTINGS_STORAGE_KEY = 'taplex_settings_v1';
+export const VOCAB_STORAGE_KEY = 'taplex_saved_words_v1';
 const MAX_SAVED_WORDS = 500;
 
-export class SettingsService {
-  public async getSettings(): Promise<ExtensionSettings> {
-    const stored = await chrome.storage.sync.get(SETTINGS_STORAGE_KEY);
-    const raw = stored[SETTINGS_STORAGE_KEY];
-
-    if (!raw || typeof raw !== 'object') {
-      return { ...DEFAULT_SETTINGS };
-    }
-
-    const settings: ExtensionSettings = {
-      ...DEFAULT_SETTINGS,
-      ...(raw as Partial<ExtensionSettings>),
-    };
-
-    // A stored language may have been removed from the list since it was chosen.
-    const isSupported = SUPPORTED_LANGUAGES.some(
-      (lang: LanguageOption): boolean => lang.code === settings.targetLanguage,
-    );
-    return isSupported
-      ? settings
-      : { ...settings, targetLanguage: DEFAULT_SETTINGS.targetLanguage };
+export function parseSettings(raw: unknown): ExtensionSettings {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_SETTINGS };
   }
 
-  public async updateSettings(patch: Partial<ExtensionSettings>): Promise<ExtensionSettings> {
-    const current = await this.getSettings();
-    const updated: ExtensionSettings = {
-      ...current,
-      ...patch,
-    };
-    await chrome.storage.sync.set({ [SETTINGS_STORAGE_KEY]: updated });
-    return updated;
+  const settings: ExtensionSettings = {
+    ...DEFAULT_SETTINGS,
+    ...(raw as Partial<ExtensionSettings>),
+  };
+
+  // A stored language may have been removed from the list since it was chosen.
+  const isSupported = SUPPORTED_LANGUAGES.some(
+    (lang: LanguageOption): boolean => lang.code === settings.targetLanguage,
+  );
+  return isSupported ? settings : { ...settings, targetLanguage: DEFAULT_SETTINGS.targetLanguage };
+}
+
+export class SettingsService {
+  private readonly writes = new SerialQueue();
+
+  public async getSettings(): Promise<ExtensionSettings> {
+    const stored = await chrome.storage.sync.get(SETTINGS_STORAGE_KEY);
+    return parseSettings(stored[SETTINGS_STORAGE_KEY]);
+  }
+
+  public updateSettings(patch: Partial<ExtensionSettings>): Promise<ExtensionSettings> {
+    return this.writes.run(async (): Promise<ExtensionSettings> => {
+      const updated: ExtensionSettings = { ...(await this.getSettings()), ...patch };
+      await chrome.storage.sync.set({ [SETTINGS_STORAGE_KEY]: updated });
+      return updated;
+    });
   }
 }
 
@@ -66,11 +67,11 @@ function fillMissingDetails(item: SavedWord, details: SavedWordDetails): SavedWo
 }
 
 export class VocabularyService {
-  private pendingWrite: Promise<unknown> = Promise.resolve();
+  private readonly writes = new SerialQueue();
 
   public async listWords(): Promise<SavedWord[]> {
     const stored = await chrome.storage.local.get(VOCAB_STORAGE_KEY);
-    const raw = stored[VOCAB_STORAGE_KEY];
+    const raw: unknown = stored[VOCAB_STORAGE_KEY];
     if (!Array.isArray(raw)) {
       return [];
     }
@@ -114,15 +115,11 @@ export class VocabularyService {
     );
   }
 
-  /** Runs read-modify-write cycles one at a time so concurrent changes can't overwrite each other. */
   private update(change: (words: SavedWord[]) => SavedWord[]): Promise<SavedWord[]> {
-    const run = async (): Promise<SavedWord[]> => {
+    return this.writes.run(async (): Promise<SavedWord[]> => {
       const next = change(await this.listWords());
       await chrome.storage.local.set({ [VOCAB_STORAGE_KEY]: next });
       return next;
-    };
-    const result = this.pendingWrite.then(run, run);
-    this.pendingWrite = result;
-    return result;
+    });
   }
 }
